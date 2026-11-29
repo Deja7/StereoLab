@@ -83,6 +83,7 @@ Testing/
 *.~lock.*
 
 # LaTeX (RPI raporty)
+docs/RPI/RPI_2026-2027_3_Scrum_Backlog_produktu_i_backlog_sprintu.pdf
 *.aux
 *.lof
 *.lot

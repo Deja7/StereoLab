@@ -6,12 +6,6 @@
 
 namespace stereometria {
 
-struct Vec3 {
-    double x{0.0};
-    double y{0.0};
-    double z{0.0};
-};
-
 struct NamedSegment {
     std::string id;          // np. "height_SO", "base_diagonal_AC"
     std::string startVertex; // np. "S"
@@ -69,13 +63,13 @@ public:
     virtual double getVolume() const = 0;           // V
 
     /// Dostęp do nazwanych elementów dla modułu wizualizacji krok-po-kroku oraz pickingu
-    const std::unordered_map<std::string, Vec3>& getVertices() const { return vertices_; }
+    //const std::unordered_map<std::string, Vec3>& getVertices() const { return vertices_; }
     const std::vector<NamedSegment>& getSegments() const { return segments_; }
     const std::vector<NamedAngle>& getAngles() const { return angles_; }
 
 protected:
     std::unordered_map<std::string, double> dimensions_;
-    std::unordered_map<std::string, Vec3> vertices_;
+    //std::unordered_map<std::string, Vec3> vertices_;
     std::vector<NamedSegment> segments_;
     std::vector<NamedAngle> angles_;
 };

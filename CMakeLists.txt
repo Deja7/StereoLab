@@ -26,22 +26,22 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SFML)
 
-# Główna biblioteka logiki (bryły, matematyka, zadania JSON - niezależna od OpenGL do łatwych testów)
-add_library(stereometria_core
-    src/tasks/TaskValidator.cpp
-)
-
-target_include_directories(stereometria_core PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
-
 # Główny plik wykonywalny aplikacji
 add_executable(Stereometria3D
     src/main.cpp
+    src/tasks/TaskValidator.cpp
+    include/render/window.h
+    include/solids/Solid3D.hpp
+    include/tasks/Task.hpp
+    include/tasks/TaskValidator.hpp
+    include/utility/num.h
+ "include/utility/v2d.h" "include/utility/globalSettings.h")
+
+target_include_directories(Stereometria3D PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
 target_link_libraries(Stereometria3D PRIVATE
-    stereometria_core
     sfml-graphics
     sfml-window
     sfml-system

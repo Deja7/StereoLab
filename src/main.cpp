@@ -2,18 +2,22 @@
 #include "tasks/Task.hpp"
 #include "tasks/TaskValidator.hpp"
 #include "render/window.h"
+#include "utility/num.h"
 #include <SFML/Graphics.hpp>
 #include <iostream>
 
 int main() {
-	Window W;
-	W.init();
+	NP::Whole tmp(3);
+	std::cout << tmp.strValue();
 
-	while (true) {
-		W.reset();
-		W.handleEvents();
-		W.display();
-	}
+	//Window W;
+	//W.init();
+	//
+	//while (true) {
+	//	W.reset();
+	//	W.handleEvents();
+	//	W.display();
+	//}
 
 	return 0;
 }

@@ -9,12 +9,19 @@
 int main() {
 	//NP::Whole tmp(3);
 	//std::cout << tmp.strValue();
-
+	std::string input;
 	while (true) {
-		std::string input;
+
 		std::getline(std::cin, input);
-		Var v;
-		v.genFromText(input);
+		Var a;
+		a.genFromText(input);
+
+		std::getline(std::cin, input);
+		Var b;
+		b.genFromText(input);
+
+		Var c = a + b;
+		std::cout << c.val() << "\n";;
 	}
 
 	//Window W;

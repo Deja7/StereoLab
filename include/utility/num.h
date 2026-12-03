@@ -6,6 +6,7 @@
 #include <string>
 #include <stack>
 #include <set>
+#include <unordered_map>
 #define ll long long
 #define chars "+-*/()[].,"
 
@@ -40,8 +41,10 @@ namespace NP {
 		Primitive* Numerator;
 		Primitive* Denominator;
 
-		std::string strValue() { return "[ " + Numerator->strValue() + " | " +
-			Denominator->strValue() + " ] "; }
+		std::string strValue() {
+			return "[ " + Numerator->strValue() + " | " +
+				Denominator->strValue() + " ] ";
+		}
 	};
 
 	class Addition : public Primitive {
@@ -143,15 +146,15 @@ public:
 			}
 
 			//keywords POWER (or POW), ROOT, PI
-			else if (input.substr(i, 3) == "POW") { out.pb("POWER"); i += 3; }
-			else if (input.substr(i, 5) == "POWER") { out.pb("POWER"); i += 5; }
-			else if (input.substr(i, 4) == "ROOT") { out.pb("ROOT"); i += 4; }
-			else if (input.substr(i, 2) == "PI") { out.pb("PI"); i += 2; }
+			else if (input.substr(i, 3) == "POW") { out.pb("POWER"); i += 2; }
+			else if (input.substr(i, 5) == "POWER") { out.pb("POWER"); i += 4; }
+			else if (input.substr(i, 4) == "ROOT") { out.pb("ROOT"); i += 3; }
+			else if (input.substr(i, 2) == "PI") { out.pb("PI"); i += 1; }
 
 			//numbers
 			else if (input[i] >= '0' && input[i] <= '9') {
 				std::string buff = "";
-				while (i < input.size() && (input[i] >= '0' && input[i] <= '9' || input[i] == '.') ){
+				while (i < input.size() && (input[i] >= '0' && input[i] <= '9' || input[i] == '.')) {
 					buff += input[i];
 					i++;
 				}
@@ -164,7 +167,7 @@ public:
 		}
 
 		//show tokens after tokenization
-		if (true) {
+		if (1) {
 			for (const std::string s : out) {
 				std::cout << s << " | ";
 			}
@@ -172,13 +175,80 @@ public:
 		}
 	}
 
-
-
 	bool validateText(std::string input) {
 		//TODO - return 1 if input is correct, "(1+2)*3-root(5, 2)"
 		//return 0 if incorrect, "*(1-)power(67)"
 		return 1;
 	}
+
+	bool isConst(const std::string& tmp) {
+		return !(tmp == "+" || tmp == "-" || tmp == "*" || tmp == "/" ||
+			tmp == "POWER" || tmp == "ROOT" || tmp == "(" || tmp == ")");
+	}
+
+	bool isOperator(const std::string& tmp) {
+		return tmp == "+" || tmp == "-" || tmp == "*" || tmp == "/" ||
+			tmp == "POWER" || tmp == "ROOT";
+	}
+
+	void shuntingYard(std::vector<std::string>& tokens) {
+		std::stack<std::string>ops;
+		std::vector<std::string>out;
+
+		std::unordered_map<std::string, int>prec;
+		prec["+"] = 2;
+		prec["-"] = 2;
+		prec["*"] = 3;
+		prec["/"] = 3;
+		prec["POWER"] = 4;
+		prec["ROOT"] = 4;
+
+		int i = 0;
+		while (i < tokens.size()) {
+			std::string token = tokens[i];
+
+			if (isOperator(token)) {
+				if (ops.empty()) ops.push(token);
+				else {
+					while (!ops.empty() && prec[token] <= prec[ops.top()]) {
+						out.pb(ops.top());
+						ops.pop();
+					}
+					ops.push(token);
+				}
+			}
+			else if (isConst(token)) {
+				out.pb(token);
+			}
+			else if (token == "(") {
+				ops.push(token);
+			}
+			else if (token == ")") {
+				while (ops.top() != "(") {
+					out.pb(ops.top());
+					ops.pop();
+				}
+				ops.pop();
+			}
+			i++;
+		}
+
+		while (!ops.empty()) {
+			out.pb(ops.top());
+			ops.pop();
+		}
+
+		tokens = out;
+
+		if (1) {
+			for (const std::string s : tokens) {
+				std::cout << s << " | ";
+			}
+			std::cout << "\n";
+		}
+
+	}
+
 	bool genFromText(std::string input) {
 		//1 sanitize
 		sanitizeText(input);
@@ -191,9 +261,10 @@ public:
 		if (!validateText(input)) return 0;
 
 		//4 shunting yard algorithm
-		
+		shuntingYard(tokens);
+
 		//5 transform tokens to NP structure
-		
+
 		return 1;
 	}
 

@@ -7,8 +7,13 @@
 #include <iostream>
 
 int main() {
-	NP::Whole tmp(3);
-	std::cout << tmp.strValue();
+	//NP::Whole tmp(3);
+	//std::cout << tmp.strValue();
+
+	std::string input;
+	std::getline(std::cin, input);
+	Var v;
+	v.genFromText(input);
 
 	//Window W;
 	//W.init();

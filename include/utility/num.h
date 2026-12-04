@@ -524,4 +524,40 @@ private:
 		Var out(tmp);
 		return out;
 	}
+
+
+	void operator=(double a) {
+		Value = (NP::Primitive*)new NP::Decimal;
+		((NP::Decimal*)Value)->Value = a;
+	}
+
+	void operator=(float a) {
+		Value = (NP::Primitive*)new NP::Decimal;
+		((NP::Decimal*)Value)->Value = a;
+	}
+
+	void operator=(ll a) {
+		Value = (NP::Primitive*)new NP::Whole;
+		((NP::Whole*)Value)->Value = a;
+	}
+
+	void operator=(int a) {
+		Value = (NP::Primitive*)new NP::Whole;
+		((NP::Whole*)Value)->Value = a;
+	}
+
+	void operator=(Var other) {
+		Value = other.Value;
+	}
+
+	Var sqrt() {
+		Var tmp;
+		NP::Root* root = new NP::Root;
+		NP::Whole* whole2 = new NP::Whole;
+		whole2->Value = 2;
+		root->Nth = whole2;
+		root->Value = this->Value;
+		tmp.Value = (NP::Primitive*)root;
+		return tmp;
+	}
 };

@@ -35,7 +35,7 @@ add_executable(Stereometria3D
     include/tasks/Task.hpp
     include/tasks/TaskValidator.hpp
     include/utility/num.h
- "include/utility/v2d.h" "include/utility/globalSettings.h" "include/solids/solid.h" "include/utility/var3d.h" "include/render/rendertask.h")
+ "include/utility/v2d.h" "include/utility/globalSettings.h" "include/solids/solid.h" "include/utility/var3d.h" "include/render/rendertask.h" "include/render/renderqueue.h")
 
 target_include_directories(Stereometria3D PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include

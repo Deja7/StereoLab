@@ -4,11 +4,11 @@
 #include "utility/v2d.h"
 #include "utility/globalSettings.h"
 #include "render/rendertask.h"
+#include "render/renderqueue.h"
 class Window {
 public:
 	sf::RenderWindow RW;
 
-	std::priority_queue<RenderTask*> tasks;
 
 	Window() {}
 	void init() {
@@ -25,13 +25,15 @@ public:
 		}
 	}
 
+
+
 	void draw() {
-		while (!tasks.empty()) {
-			RenderTask* current = tasks.top();
-			tasks.pop();
-
+		while (!RQ::Get().queue.empty()) {
+			RenderTask* current = RQ::Get().queue.top();
+			RQ::Get().queue.pop();
 			
-
+			
+			delete current;
 		}
 
 	}

@@ -11,14 +11,9 @@ int main() {
 	//NP::Whole tmp(3);
 	//std::cout << tmp.strValue();
 
-	Vertex p2(1, 2, 3);
-	Vertex p1(0, 0, 0);
 
-	Edge edge;
-	edge.p1 = &p1;
-	edge.p2 = &p2;
-
-	std::cout<<edge.length().val()<<"\n";
+	Solid cube;
+	cube.genPyramid();
 
 	std::string input;
 	while (true) {

@@ -2,6 +2,8 @@
 #include <vector>
 #include <unordered_map>
 #include "utility/var3d.h"
+#include "render/renderqueue.h"
+
 class Unit {
 
 };
@@ -29,12 +31,93 @@ public:
 
 class Face : public Unit {
 public:
-	std::vector<Vertex*>p2;
+	std::vector<Vertex*>v;
 };
 
 class Solid {
+public:
 	std::vector<Vertex*>vertices;
 	std::vector<Edge*>edges;
 	std::vector<Face*>faces;
 	Solid(){}
+	void draw() {
+		RenderSolid* rt = new RenderSolid;
+		rt->solid = this;
+		RQ::Get().queue.push((RenderTask*)rt);
+	}
+
+	void genCube() {
+		vertices.resize(8);
+		edges.resize(12);
+		faces.resize(6);
+
+		vertices[0] = new Vertex(-1, -1, -1);
+		vertices[1] = new Vertex(1, -1, -1);
+		vertices[2] = new Vertex(1, -1, 1);
+		vertices[3] = new Vertex(-1, -1, 1);
+		vertices[4] = new Vertex(-1, 1, -1);
+		vertices[5] = new Vertex(1, 1, -1);
+		vertices[6] = new Vertex(1, 1, 1);
+		vertices[7] = new Vertex(-1, 1, 1);
+	}
+
+	void genPyramid() {
+		vertices.resize(5);
+		edges.resize(8);
+		faces.resize(5);
+
+		vertices[0] = new Vertex(-1, -1, -1);
+		vertices[1] = new Vertex(1, -1, -1);
+		vertices[2] = new Vertex(1, -1, 1);
+		vertices[3] = new Vertex(-1, -1, 1);
+		vertices[4] = new Vertex(0, 1, 0);
+
+		edges[0]->p1 = vertices[0];
+		edges[0]->p2 = vertices[1];
+		edges[1]->p1 = vertices[1];
+		edges[1]->p2 = vertices[2];
+		edges[2]->p1 = vertices[2];
+		edges[2]->p2 = vertices[3];
+		edges[3]->p1 = vertices[3];
+		edges[3]->p2 = vertices[0];
+		edges[4]->p1 = vertices[0];
+		edges[4]->p2 = vertices[4];
+		edges[5]->p1 = vertices[1];
+		edges[5]->p2 = vertices[4];
+		edges[6]->p1 = vertices[2];
+		edges[6]->p2 = vertices[4];
+		edges[7]->p1 = vertices[3];
+		edges[7]->p2 = vertices[4];
+
+		faces[0]->v.resize(4);
+		faces[1]->v.resize(3);
+		faces[2]->v.resize(3);
+		faces[3]->v.resize(3);
+		faces[4]->v.resize(3);
+
+		faces[0]->v[0] = vertices[0];
+		faces[0]->v[1] = vertices[1];
+		faces[0]->v[2] = vertices[2];
+		faces[0]->v[3] = vertices[3];
+
+		faces[1]->v[0] = vertices[0];
+		faces[1]->v[1] = vertices[1];
+		faces[1]->v[2] = vertices[4];
+
+		faces[2]->v[0] = vertices[1];
+		faces[2]->v[1] = vertices[2];
+		faces[2]->v[2] = vertices[4];
+
+		faces[3]->v[0] = vertices[2];
+		faces[3]->v[1] = vertices[3];
+		faces[3]->v[2] = vertices[4];
+
+		faces[4]->v[0] = vertices[3];
+		faces[4]->v[1] = vertices[0];
+		faces[4]->v[2] = vertices[4];
+
+	}
+
+
+	
 };

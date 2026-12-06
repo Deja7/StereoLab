@@ -1,6 +1,8 @@
 #pragma once
-#include "solids/solid.h"
-
+//#include "solids/solid.h"
+#include <vector>
+#include <SFML/System/Vector3.hpp>
+class Solid;
 
 #define RT_SOLID 0
 

@@ -15,24 +15,26 @@ int main() {
 	Solid cube;
 	cube.genPyramid();
 
-	std::string input;
-	while (true) {
-
-		std::getline(std::cin, input);
-		Var a;
-		a.genFromText(input);
-
-		std::cout << a.val() << "\n";;
-	}
-
-	//Window W;
-	//W.init();
-	//
+	//std::string input;
 	//while (true) {
-	//	W.reset();
-	//	W.handleEvents();
-	//	W.display();
+	//
+	//	std::getline(std::cin, input);
+	//	Var a;
+	//	a.genFromText(input);
+	//
+	//	std::cout << a.val() << "\n";;
 	//}
+
+	Window W;
+	W.init();
+	
+	while (true) {
+		cube.draw();
+
+		W.draw();
+
+		W.handleEvents();
+	}
 
 	return 0;
 }

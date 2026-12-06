@@ -25,6 +25,9 @@ public:
 		}
 	}
 
+	void drawSolid(RenderSolid* task) {
+
+	}
 
 
 	void draw() {
@@ -32,6 +35,10 @@ public:
 			RenderTask* current = RQ::Get().queue.top();
 			RQ::Get().queue.pop();
 			
+			if (current->type == RT_SOLID) {
+				//draw solid
+				drawSolid((RenderSolid*)current);
+			}
 			
 			delete current;
 		}

@@ -64,7 +64,9 @@ public:
 	void genPyramid() {
 		vertices.resize(5);
 		edges.resize(8);
+		for (int i = 0; i < 8; i++) edges[i] = new Edge();
 		faces.resize(5);
+		for (int i = 0; i < 5; i++) faces[i] = new Face();
 
 		vertices[0] = new Vertex(-1, -1, -1);
 		vertices[1] = new Vertex(1, -1, -1);

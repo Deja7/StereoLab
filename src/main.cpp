@@ -4,6 +4,7 @@
 #include "render/window.h"
 #include "utility/num.h"
 #include "solids/solid.h"
+#include "control/tools.h"
 #include <SFML/Graphics.hpp>
 #include <iostream>
 
@@ -28,6 +29,8 @@ int main() {
 	Window W;
 	W.init();
 
+	Interface::Get().hideAll();
+
 	sf::Clock clock;
 	while (W.RW.isOpen()) {
 		float dt = clock.restart().asSeconds();
@@ -35,6 +38,7 @@ int main() {
 		W.handleEvents();
 		Camera::Get().update(dt, W.RW);
 
+		Interface::Get().drawEnabled();
 		cube.draw();
 		W.Display();
 	}

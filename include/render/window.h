@@ -10,6 +10,7 @@
 #include <vector>
 #include "utility/vec.h"
 #include "utility/globalSettings.h"
+#include "utility/texLib.h"
 #include "render/rendertask.h"
 #include "render/renderqueue.h"
 #include "render/cam.h"
@@ -79,11 +80,11 @@ public:
 				RW.close();
 			}
 			else if (event.type == sf::Event::Resized) {
+				const float w = static_cast<float>(event.size.width);
+				const float h = static_cast<float>(event.size.height);
 				glViewport(0, 0, static_cast<GLsizei>(event.size.width), static_cast<GLsizei>(event.size.height));
-				GS::Get().ScreenRes = v2d(
-					static_cast<float>(event.size.width),
-					static_cast<float>(event.size.height)
-				);
+				RW.setView(sf::View(sf::FloatRect(0.0f, 0.0f, w, h)));
+				GS::Get().ScreenRes = v2d(w, h);
 			}
 			else if (event.type == sf::Event::MouseButtonPressed) {
 				if (event.mouseButton.button == sf::Mouse::Left) {
@@ -127,19 +128,73 @@ public:
 	}
 
 	void drawTooltip(RenderTooltip* task) {
+		if (!task) return;
+		const sf::Vector2u winSize = RW.getSize();
+		if (winSize.x == 0 || winSize.y == 0) return;
+
 		glUseProgram(0);
 		glBindVertexArray(0);
 		glBindBuffer(GL_ARRAY_BUFFER, 0);
 		RW.pushGLStates();
-		
+		RW.setView(sf::View(sf::FloatRect(
+			0.0f, 0.0f,
+			static_cast<float>(winSize.x),
+			static_cast<float>(winSize.y)
+		)));
+
 		sf::Text sftext;
 		sftext.setString(task->text);
 		sftext.setFont(font);
-		sftext.setOrigin(sftext.getLocalBounds().width / 2, sftext.getLocalBounds().height / 2);
-
+		const sf::FloatRect bounds = sftext.getLocalBounds();
+		sftext.setOrigin(bounds.left + bounds.width * 0.5f, bounds.top + bounds.height * 0.5f);
+		sftext.setPosition(task->x, task->y + 20.0f);
+		RW.draw(sftext);
 
 		RW.popGLStates();
+		glViewport(0, 0, static_cast<GLsizei>(winSize.x), static_cast<GLsizei>(winSize.y));
 		glEnable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	}
+
+	void drawIcon(RenderIcon* task) {
+		if (!task || task->tex.empty() || task->size <= 0.0f) return;
+		const sf::Vector2u winSize = RW.getSize();
+		if (winSize.x == 0 || winSize.y == 0) return;
+
+		glUseProgram(0);
+		glBindVertexArray(0);
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		RW.pushGLStates();
+		RW.setView(sf::View(sf::FloatRect(
+			0.0f, 0.0f,
+			static_cast<float>(winSize.x),
+			static_cast<float>(winSize.y)
+		)));
+
+		// Rysowanie od konca wektora: elementy o nizszym indeksie rysuja sie pozniej (na wierzchu)
+		for (auto it = task->tex.rbegin(); it != task->tex.rend(); ++it) {
+			const sf::Texture* texture = TexLib::Get().get(*it);
+			if (!texture) continue;
+
+			const sf::Vector2u texSize = texture->getSize();
+			if (texSize.x == 0 || texSize.y == 0) continue;
+
+			sf::Sprite sprite(*texture);
+			sprite.setOrigin(static_cast<float>(texSize.x) * 0.5f, static_cast<float>(texSize.y) * 0.5f);
+			sprite.setScale(
+				task->size / static_cast<float>(texSize.x),
+				task->size / static_cast<float>(texSize.y)
+			);
+			sprite.setPosition(task->x, task->y);
+			RW.draw(sprite);
+		}
+
+		RW.popGLStates();
+		glViewport(0, 0, static_cast<GLsizei>(winSize.x), static_cast<GLsizei>(winSize.y));
+		glEnable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	}
 
 	void draw() {
@@ -150,9 +205,13 @@ public:
 			if (current->type == RT_SOLID) {
 				drawSolid(static_cast<RenderSolid*>(current));
 			}
-			if (current->type == RT_TOOLTIP) {
+			else if (current->type == RT_TOOLTIP) {
 				drawTooltip(static_cast<RenderTooltip*>(current));
 			}
+			else if (current->type == RT_ICON) {
+				drawIcon(static_cast<RenderIcon*>(current));
+			}
+
 
 			delete current;
 		}

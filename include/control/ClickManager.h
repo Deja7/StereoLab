@@ -84,8 +84,10 @@ public:
     void Run(float x, float y) {
         bool hitAnything = false;
         for (auto Z : set) 
-            if (Z->testClick(x, y)) 
+            if (Z->testClick(x, y)) {
                 hitAnything = true;
+                return;
+            }
 
         if (!hitAnything)
             for (auto Z : set)

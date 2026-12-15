@@ -7,6 +7,7 @@ class Solid;
 
 #define RT_SOLID 0
 #define RT_TOOLTIP 1
+#define RT_ICON 2
 
 class RenderTask {
 public:
@@ -34,5 +35,18 @@ public:
 	RenderTooltip() {
 		type = RT_TOOLTIP;
 		priority = 4;
+	}
+};
+
+class RenderIcon : public RenderTask {
+public:
+	float x = 0.0f;
+	float y = 0.0f;
+	
+	float size = 0.0f;
+	std::vector<std::string> tex;
+	RenderIcon() {
+		type = RT_ICON;
+		priority = 6;
 	}
 };

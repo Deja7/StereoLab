@@ -19,8 +19,11 @@ public:
 
     // Kolory elementow bryly (FaceColor wykorzystuje kanal alpha do polprzezroczystosci)
     sf::Color VertexColor = sf::Color(255, 215, 90, 255);
+    sf::Color VertexColorActive = sf::Color(205, 165, 40, 255);
     sf::Color EdgeColor = sf::Color(225, 235, 255, 255);
+    sf::Color EdgeColorActive = sf::Color(175, 175, 205, 255);
     sf::Color FaceColor = sf::Color(70, 145, 235, 200);
+    sf::Color FaceColorActive = sf::Color(40, 115, 205, 200);
 
     // Rozmiary elementow bryly
     float VertexRadius = 0.06f;   // promien kola punktu w jednostkach swiata (maleje z odlegloscia od kamery)

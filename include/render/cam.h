@@ -49,6 +49,32 @@ public:
         );
     }
 
+    // Przelicza punkt 3D ze swiata na wspolrzedne 2D ekranu SFML (Y w dol).
+    // Zwraca false, jesli punkt jest za kamera lub poza zakresem near/far.
+    bool worldToScreen(const glm::vec3& worldPos, float& outX, float& outY) const {
+        const float screenW = GS::Get().ScreenRes.x;
+        const float screenH = GS::Get().ScreenRes.y;
+        if (screenW <= 0.0f || screenH <= 0.0f) return false;
+
+        const glm::mat4 view = getViewMatrix();
+        const glm::mat4 proj = getProjectionMatrix(screenW / screenH);
+
+        const glm::vec4 clip = proj * view * glm::vec4(worldPos, 1.0f);
+        if (clip.w <= 0.0f) return false; // punkt za kamera
+
+        const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+        if (ndc.z < -1.0f || ndc.z > 1.0f) return false; // poza zakresem near/far
+
+        // OpenGL NDC [-1, 1] (Y w gore) -> wspolrzedne okna SFML [0..W, 0..H] (Y w dol)
+        outX = (ndc.x * 0.5f + 0.5f) * screenW;
+        outY = (0.5f - ndc.y * 0.5f) * screenH;
+        return true;
+    }
+
+    bool worldToScreen(float wx, float wy, float wz, float& outX, float& outY) const {
+        return worldToScreen(glm::vec3(wx, wy, wz), outX, outY);
+    }
+
     void rotate(float yawDeltaRad, float pitchDeltaRad) {
         glm::quat yawQuat = glm::angleAxis(yawDeltaRad, glm::vec3(0.0f, 1.0f, 0.0f));
         glm::quat pitchQuat = glm::angleAxis(pitchDeltaRad, glm::vec3(1.0f, 0.0f, 0.0f));

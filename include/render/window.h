@@ -21,6 +21,8 @@ public:
 	bool Wireframe = false;
 	bool drawGrid = true;
 
+	sf::Font font;
+
 	Window() = default;
 
 	~Window() {
@@ -66,6 +68,8 @@ public:
 		glClearColor(bg.r / 255.0f, bg.g / 255.0f, bg.b / 255.0f, bg.a / 255.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 		RW.display();
+
+		font.loadFromFile("C:/Windows/Fonts/DejaVuSans.ttf");
 	}
 
 	void handleEvents() {
@@ -122,6 +126,22 @@ public:
 		}
 	}
 
+	void drawTooltip(RenderTooltip* task) {
+		glUseProgram(0);
+		glBindVertexArray(0);
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		RW.pushGLStates();
+		
+		sf::Text sftext;
+		sftext.setString(task->text);
+		sftext.setFont(font);
+		sftext.setOrigin(sftext.getLocalBounds().width / 2, sftext.getLocalBounds().height / 2);
+
+
+		RW.popGLStates();
+		glEnable(GL_DEPTH_TEST);
+	}
+
 	void draw() {
 		while (!RQ::Get().queue.empty()) {
 			RenderTask* current = RQ::Get().queue.top();
@@ -129,6 +149,9 @@ public:
 
 			if (current->type == RT_SOLID) {
 				drawSolid(static_cast<RenderSolid*>(current));
+			}
+			if (current->type == RT_TOOLTIP) {
+				drawTooltip(static_cast<RenderTooltip*>(current));
 			}
 
 			delete current;
@@ -153,17 +176,20 @@ private:
 	struct FaceVertex {
 		glm::vec3 pos;
 		glm::vec3 normal;
+		glm::vec4 color;
 	};
 
 	struct EdgeQuadVertex {
 		glm::vec3 posA;
 		glm::vec3 posB;
 		glm::vec2 quad; // x: 0 (A) / 1 (B), y: -1 / +1
+		glm::vec4 color;
 	};
 
 	struct PointQuadVertex {
 		glm::vec3 center;
 		glm::vec2 corner; // (-1,-1) .. (1,1)
+		glm::vec4 color;
 	};
 
 	struct AxisQuadVertex {
@@ -247,16 +273,19 @@ private:
 		const char* faceVS = R"(#version 330 core
 			layout (location = 0) in vec3 aPos;
 			layout (location = 1) in vec3 aNormal;
+			layout (location = 2) in vec4 aColor;
 			uniform mat4 uVP;
 			out vec3 vNormal;
+			out vec4 vColor;
 			void main() {
 				vNormal = aNormal;
+				vColor = aColor;
 				gl_Position = uVP * vec4(aPos, 1.0);
 			}
 		)";
 		const char* faceFS = R"(#version 330 core
 			in vec3 vNormal;
-			uniform vec4 uColor;
+			in vec4 vColor;
 			uniform vec3 uLightDir;
 			uniform float uAmbient;
 			out vec4 FragColor;
@@ -266,7 +295,7 @@ private:
 				float ndotl = dot(n, toLight);
 				float diff = clamp(ndotl * 0.5 + 0.5, 0.0, 1.0);
 				float shade = mix(uAmbient, 1.0, diff);
-				FragColor = vec4(uColor.rgb * shade, uColor.a);
+				FragColor = vec4(vColor.rgb * shade, vColor.a);
 			}
 		)";
 
@@ -275,10 +304,13 @@ private:
 			layout (location = 0) in vec3 aPosA;
 			layout (location = 1) in vec3 aPosB;
 			layout (location = 2) in vec2 aQuad;
+			layout (location = 3) in vec4 aColor;
 			uniform mat4 uVP;
 			uniform vec2 uViewport;
 			uniform float uThickness;
+			out vec4 vColor;
 			void main() {
+				vColor = aColor;
 				vec4 clipA = uVP * vec4(aPosA, 1.0);
 				vec4 clipB = uVP * vec4(aPosB, 1.0);
 				vec2 ndcA = clipA.xy / clipA.w;
@@ -297,10 +329,10 @@ private:
 			}
 		)";
 		const char* edgeFS = R"(#version 330 core
-			uniform vec4 uColor;
+			in vec4 vColor;
 			out vec4 FragColor;
 			void main() {
-				FragColor = uColor;
+				FragColor = vColor;
 			}
 		)";
 
@@ -308,13 +340,16 @@ private:
 		const char* vertexVS = R"(#version 330 core
 			layout (location = 0) in vec3 aCenter;
 			layout (location = 1) in vec2 aCorner;
+			layout (location = 2) in vec4 aColor;
 			uniform mat4 uVP;
 			uniform vec3 uCamRight;
 			uniform vec3 uCamUp;
 			uniform float uRadius;
 			out vec2 vLocalUV;
+			out vec4 vColor;
 			void main() {
 				vLocalUV = aCorner;
+				vColor = aColor;
 				vec3 worldPos = aCenter + (uCamRight * aCorner.x + uCamUp * aCorner.y) * uRadius;
 				vec4 clip = uVP * vec4(worldPos, 1.0);
 				clip.z -= 0.0005 * clip.w;
@@ -323,14 +358,14 @@ private:
 		)";
 		const char* vertexFS = R"(#version 330 core
 			in vec2 vLocalUV;
-			uniform vec4 uColor;
+			in vec4 vColor;
 			out vec4 FragColor;
 			void main() {
 				float dist = length(vLocalUV);
 				if (dist > 1.0) discard;
 				float aa = fwidth(dist);
 				float alpha = 1.0 - smoothstep(1.0 - aa, 1.0, dist);
-				FragColor = vec4(uColor.rgb, uColor.a * alpha);
+				FragColor = vec4(vColor.rgb, vColor.a * alpha);
 			}
 		)";
 
@@ -457,6 +492,8 @@ private:
 		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(FaceVertex), reinterpret_cast<void*>(offsetof(FaceVertex, pos)));
 		glEnableVertexAttribArray(1);
 		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(FaceVertex), reinterpret_cast<void*>(offsetof(FaceVertex, normal)));
+		glEnableVertexAttribArray(2);
+		glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(FaceVertex), reinterpret_cast<void*>(offsetof(FaceVertex, color)));
 
 		// VAO / VBO dla krawedzi
 		glGenVertexArrays(1, &edgeVAO);
@@ -469,6 +506,8 @@ private:
 		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(EdgeQuadVertex), reinterpret_cast<void*>(offsetof(EdgeQuadVertex, posB)));
 		glEnableVertexAttribArray(2);
 		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(EdgeQuadVertex), reinterpret_cast<void*>(offsetof(EdgeQuadVertex, quad)));
+		glEnableVertexAttribArray(3);
+		glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(EdgeQuadVertex), reinterpret_cast<void*>(offsetof(EdgeQuadVertex, color)));
 
 		// VAO / VBO dla wierzcholkow
 		glGenVertexArrays(1, &vertexVAO);
@@ -479,6 +518,8 @@ private:
 		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(PointQuadVertex), reinterpret_cast<void*>(offsetof(PointQuadVertex, center)));
 		glEnableVertexAttribArray(1);
 		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(PointQuadVertex), reinterpret_cast<void*>(offsetof(PointQuadVertex, corner)));
+		glEnableVertexAttribArray(2);
+		glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(PointQuadVertex), reinterpret_cast<void*>(offsetof(PointQuadVertex, color)));
 
 		// VAO / VBO dla osi i kresek podzialki
 		glGenVertexArrays(1, &axisVAO);
@@ -751,6 +792,9 @@ private:
 		std::vector<SortedFace> sortedFaces;
 		sortedFaces.reserve(solid->faces.size());
 
+		const glm::vec4 faceColor = toGlmColor(GS::Get().FaceColor);
+		const glm::vec4 faceColorActive = toGlmColor(GS::Get().FaceColorActive);
+
 		for (const Face* f : solid->faces) {
 			if (!f || f->v.size() < 3) continue;
 
@@ -775,6 +819,8 @@ private:
 				normal = -normal;
 			}
 
+			const glm::vec4 col = f->selected ? faceColorActive : faceColor;
+
 			SortedFace sf;
 			glm::vec3 diff = faceCenter - camPos;
 			sf.distSq = glm::dot(diff, diff);
@@ -782,9 +828,9 @@ private:
 
 			// Triangulacja wachlarzowa (trojkaty, czworokaty, wielokaty wypukle)
 			for (size_t i = 1; i + 1 < pts.size(); ++i) {
-				sf.tris.push_back({ pts[0], normal });
-				sf.tris.push_back({ pts[i], normal });
-				sf.tris.push_back({ pts[i + 1], normal });
+				sf.tris.push_back({ pts[0], normal, col });
+				sf.tris.push_back({ pts[i], normal, col });
+				sf.tris.push_back({ pts[i + 1], normal, col });
 			}
 			sortedFaces.push_back(std::move(sf));
 		}
@@ -802,17 +848,15 @@ private:
 			vertices.insert(vertices.end(), sf.tris.begin(), sf.tris.end());
 		}
 
-		const glm::vec4 faceColor = toGlmColor(GS::Get().FaceColor);
 		const v3d& ld = GS::Get().LightDirection;
 		const glm::vec3 lightDir(ld.x, ld.y, ld.z);
 
 		glDisable(GL_CULL_FACE);
-		const bool isTransparent = (GS::Get().FaceColor.a < 255);
+		const bool isTransparent = (GS::Get().FaceColor.a < 255 || GS::Get().FaceColorActive.a < 255);
 		glDepthMask(isTransparent ? GL_FALSE : GL_TRUE);
 
 		glUseProgram(faceProgram);
 		glUniformMatrix4fv(glGetUniformLocation(faceProgram, "uVP"), 1, GL_FALSE, glm::value_ptr(vp));
-		glUniform4fv(glGetUniformLocation(faceProgram, "uColor"), 1, glm::value_ptr(faceColor));
 		glUniform3fv(glGetUniformLocation(faceProgram, "uLightDir"), 1, glm::value_ptr(lightDir));
 		glUniform1f(glGetUniformLocation(faceProgram, "uAmbient"), GS::Get().AmbientLight);
 
@@ -830,6 +874,8 @@ private:
 		quads.reserve(solid->edges.size() * 6);
 
 		const float zNear = -GS::Get().CameraNearPlane - 0.001f;
+		const glm::vec4 edgeColor = toGlmColor(GS::Get().EdgeColor);
+		const glm::vec4 edgeColorActive = toGlmColor(GS::Get().EdgeColorActive);
 
 		for (const Edge* e : solid->edges) {
 			if (!e || !e->p1 || !e->p2) continue;
@@ -850,19 +896,19 @@ private:
 				pB = glm::mix(pB, pA, t);
 			}
 
-			// 2 trojkaty tworzace gruby odcinek
-			quads.push_back({ pA, pB, glm::vec2(0.0f, -1.0f) });
-			quads.push_back({ pA, pB, glm::vec2(1.0f, -1.0f) });
-			quads.push_back({ pA, pB, glm::vec2(1.0f,  1.0f) });
+			const glm::vec4 col = e->selected ? edgeColorActive : edgeColor;
 
-			quads.push_back({ pA, pB, glm::vec2(0.0f, -1.0f) });
-			quads.push_back({ pA, pB, glm::vec2(1.0f,  1.0f) });
-			quads.push_back({ pA, pB, glm::vec2(0.0f,  1.0f) });
+			// 2 trojkaty tworzace gruby odcinek
+			quads.push_back({ pA, pB, glm::vec2(0.0f, -1.0f), col });
+			quads.push_back({ pA, pB, glm::vec2(1.0f, -1.0f), col });
+			quads.push_back({ pA, pB, glm::vec2(1.0f,  1.0f), col });
+
+			quads.push_back({ pA, pB, glm::vec2(0.0f, -1.0f), col });
+			quads.push_back({ pA, pB, glm::vec2(1.0f,  1.0f), col });
+			quads.push_back({ pA, pB, glm::vec2(0.0f,  1.0f), col });
 		}
 
 		if (quads.empty()) return;
-
-		const glm::vec4 edgeColor = toGlmColor(GS::Get().EdgeColor);
 
 		glDisable(GL_CULL_FACE);
 		glDepthMask(GL_TRUE);
@@ -871,7 +917,6 @@ private:
 		glUniformMatrix4fv(glGetUniformLocation(edgeProgram, "uVP"), 1, GL_FALSE, glm::value_ptr(vp));
 		glUniform2fv(glGetUniformLocation(edgeProgram, "uViewport"), 1, glm::value_ptr(viewport));
 		glUniform1f(glGetUniformLocation(edgeProgram, "uThickness"), GS::Get().EdgeThickness);
-		glUniform4fv(glGetUniformLocation(edgeProgram, "uColor"), 1, glm::value_ptr(edgeColor));
 
 		glBindVertexArray(edgeVAO);
 		glBindBuffer(GL_ARRAY_BUFFER, edgeVBO);
@@ -886,6 +931,7 @@ private:
 		struct SortedPoint {
 			float distSq;
 			glm::vec3 pos;
+			bool selected;
 		};
 		std::vector<SortedPoint> pts;
 		pts.reserve(solid->vertices.size());
@@ -896,7 +942,7 @@ private:
 			if ((view * glm::vec4(p, 1.0f)).z > zNear) continue;
 
 			glm::vec3 d = p - cam.position;
-			pts.push_back({ glm::dot(d, d), p });
+			pts.push_back({ glm::dot(d, d), p, v->selected });
 		}
 
 		if (pts.empty()) return;
@@ -906,19 +952,22 @@ private:
 				return a.distSq > b.distSq;
 			});
 
+		const glm::vec4 vertexColor = toGlmColor(GS::Get().VertexColor);
+		const glm::vec4 vertexColorActive = toGlmColor(GS::Get().VertexColorActive);
+
 		std::vector<PointQuadVertex> quads;
 		quads.reserve(pts.size() * 6);
 		for (const auto& sp : pts) {
-			quads.push_back({ sp.pos, glm::vec2(-1.0f, -1.0f) });
-			quads.push_back({ sp.pos, glm::vec2( 1.0f, -1.0f) });
-			quads.push_back({ sp.pos, glm::vec2( 1.0f,  1.0f) });
+			const glm::vec4 col = sp.selected ? vertexColorActive : vertexColor;
+			quads.push_back({ sp.pos, glm::vec2(-1.0f, -1.0f), col });
+			quads.push_back({ sp.pos, glm::vec2( 1.0f, -1.0f), col });
+			quads.push_back({ sp.pos, glm::vec2( 1.0f,  1.0f), col });
 
-			quads.push_back({ sp.pos, glm::vec2(-1.0f, -1.0f) });
-			quads.push_back({ sp.pos, glm::vec2( 1.0f,  1.0f) });
-			quads.push_back({ sp.pos, glm::vec2(-1.0f,  1.0f) });
+			quads.push_back({ sp.pos, glm::vec2(-1.0f, -1.0f), col });
+			quads.push_back({ sp.pos, glm::vec2( 1.0f,  1.0f), col });
+			quads.push_back({ sp.pos, glm::vec2(-1.0f,  1.0f), col });
 		}
 
-		const glm::vec4 vertexColor = toGlmColor(GS::Get().VertexColor);
 		const glm::vec3 camRight = cam.getRight();
 		const glm::vec3 camUp = cam.getUp();
 
@@ -930,7 +979,6 @@ private:
 		glUniform3fv(glGetUniformLocation(vertexProgram, "uCamRight"), 1, glm::value_ptr(camRight));
 		glUniform3fv(glGetUniformLocation(vertexProgram, "uCamUp"), 1, glm::value_ptr(camUp));
 		glUniform1f(glGetUniformLocation(vertexProgram, "uRadius"), GS::Get().VertexRadius);
-		glUniform4fv(glGetUniformLocation(vertexProgram, "uColor"), 1, glm::value_ptr(vertexColor));
 
 		glBindVertexArray(vertexVAO);
 		glBindBuffer(GL_ARRAY_BUFFER, vertexVBO);

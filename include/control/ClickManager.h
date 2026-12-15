@@ -10,15 +10,19 @@
 class Clickable {
 public:
     virtual void OnClick() {}
+    virtual void UnClick() {}
 };
 
 class ClickZone {
 public:
     virtual bool isClicked(float iX, float iY) { return false; }
     Clickable* target;
-    void testClick(float iX, float iY) {
-        if (isClicked(iX, iY))
+    bool testClick(float iX, float iY) {
+        if (isClicked(iX, iY)) {
             target->OnClick();
+            return true;
+        }
+        return false;
     }
 };
 
@@ -42,34 +46,20 @@ public:
     Var* Z;
     float r;
     ClickZoneVertex() {}
-    ClickZoneVertex(Var* iX, Var* iY, Var* iZ, float r) :X(iX), Y(iY), Z(iY), r(r) {}
+    ClickZoneVertex(Var* iX, Var* iY, Var* iZ, float r) :X(iX), Y(iY), Z(iZ), r(r) {}
 
     bool isClicked(float iX, float iY) {
         if (!X || !Y || !Z) return false;
 
-        const float screenW = GS::Get().ScreenRes.x;
-        const float screenH = GS::Get().ScreenRes.y;
-        if (screenW <= 0.0f || screenH <= 0.0f) return false;
-
-        const Camera& cam = Camera::Get();
-        const glm::mat4 view = cam.getViewMatrix();
-        const glm::mat4 proj = cam.getProjectionMatrix(screenW / screenH);
-
-        const glm::vec3 worldPos(
+        float x = 0.0f;
+        float y = 0.0f;
+        if (!Camera::Get().worldToScreen(
             static_cast<float>(X->val()),
             static_cast<float>(Y->val()),
-            static_cast<float>(Z->val())
-        );
-
-        const glm::vec4 clip = proj * view * glm::vec4(worldPos, 1.0f);
-        if (clip.w <= 0.0f) return false; // punkt za kamera
-
-        const glm::vec3 ndc = glm::vec3(clip) / clip.w;
-        if (ndc.z < -1.0f || ndc.z > 1.0f) return false; // poza zakresem near/far
-
-        // OpenGL NDC [-1, 1] (Y w gore) -> wspolrzedne okna SFML [0..W, 0..H] (Y w dol)
-        float x = (ndc.x * 0.5f + 0.5f) * screenW;
-        float y = (0.5f - ndc.y * 0.5f) * screenH;
+            static_cast<float>(Z->val()),
+            x, y)) {
+            return false;
+        }
 
         return ((x - iX) * (x - iX) + (y - iY) * (y - iY)) <= (r * r);
     }
@@ -92,9 +82,14 @@ public:
     }
 
     void Run(float x, float y) {
-        for (auto Z : set) {
-            Z->testClick(x, y);
-        }
+        bool hitAnything = false;
+        for (auto Z : set) 
+            if (Z->testClick(x, y)) 
+                hitAnything = true;
+
+        if (!hitAnything)
+            for (auto Z : set)
+                Z->target->UnClick();
     }
 
 private:

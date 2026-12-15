@@ -182,7 +182,10 @@ namespace NP {
 
 	class PI : public Primitive {
 	public:
-		std::string strValue() const override { return "PI "; }
+		std::string strValue() const override { 
+			//return "PI "; 
+			return sf::String(L"\u03C0") + " ";
+		}
 		double dbValue() const override { return 3.141592653589793; }
 	};
 

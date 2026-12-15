@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include <string>
+#include <sstream>
 #include <unordered_map>
 #include <iostream>
 #include "utility/var3d.h"
@@ -15,6 +16,7 @@ public:
 	using Var3::Var3;
 	int id = -1;
 	std::string name = "";
+	bool selected = false;
 	ClickZoneVertex czv;
 	Vertex(float ix, float iy, float iz, int id, std::string name) : id(id), name(name) {
 		x = ix;
@@ -32,6 +34,10 @@ public:
 	void OnClick() {
 		std::cout << "Clicked on vertex " << name << ", id=" << id << "\n";
 		std::cout << x.val() << " " << y.val() << " " << z.val() << "\n";
+		selected = !selected;
+	}
+	void UnClick() {
+		selected = false;
 	}
 };
 
@@ -39,6 +45,8 @@ class Edge : public Unit {
 public:
 	Vertex* p1;
 	Vertex* p2;
+
+	bool selected = false;
 	Var length() {
 		Var l = 0;
 		Var dx = p1->x - p2->x;
@@ -52,6 +60,7 @@ public:
 
 class Face : public Unit {
 public:
+	bool selected = false;
 	std::vector<Vertex*>v;
 };
 
@@ -65,6 +74,66 @@ public:
 		RenderSolid* rt = new RenderSolid;
 		rt->solid = this;
 		RQ::Get().queue.push((RenderTask*)rt);
+
+		for (Vertex* v : vertices) {
+			if (!v || !v->selected) continue;
+			float sx = 0.0f, sy = 0.0f;
+			if (!Camera::Get().worldToScreen(
+				static_cast<float>(v->x.val()),
+				static_cast<float>(v->y.val()),
+				static_cast<float>(v->z.val()),
+				sx, sy)) continue;
+
+			RenderTooltip* tt = new RenderTooltip;
+			std::ostringstream oss;
+			oss << (v->name.empty() ? ("V" + std::to_string(v->id)) : v->name)
+				<< " (" << v->x.val() << ", " << v->y.val() << ", " << v->z.val() << ")";
+			tt->text = oss.str();
+			tt->x = sx;
+			tt->y = sy;
+			RQ::Get().queue.push((RenderTask*)tt);
+		}
+
+		for (Edge* e : edges) {
+			if (!e || !e->selected || !e->p1 || !e->p2) continue;
+			float mx = static_cast<float>(e->p1->x.val() + e->p2->x.val()) * 0.5f;
+			float my = static_cast<float>(e->p1->y.val() + e->p2->y.val()) * 0.5f;
+			float mz = static_cast<float>(e->p1->z.val() + e->p2->z.val()) * 0.5f;
+			float sx = 0.0f, sy = 0.0f;
+			if (!Camera::Get().worldToScreen(mx, my, mz, sx, sy)) continue;
+
+			RenderTooltip* tt = new RenderTooltip;
+			std::ostringstream oss;
+			oss << "|" << e->p1->name << e->p2->name << "| = " << e->length().val();
+			tt->text = oss.str();
+			tt->x = sx;
+			tt->y = sy;
+			RQ::Get().queue.push((RenderTask*)tt);
+		}
+
+		for (Face* f : faces) {
+			if (!f || !f->selected) continue;
+			std::string names;
+			float cx = 0.0f, cy = 0.0f, cz = 0.0f;
+			int cnt = 0;
+			for (Vertex* v : f->v) {
+				if (!v) continue;
+				names += v->name;
+				cx += static_cast<float>(v->x.val());
+				cy += static_cast<float>(v->y.val());
+				cz += static_cast<float>(v->z.val());
+				cnt++;
+			}
+			if (cnt == 0) continue;
+			float sx = 0.0f, sy = 0.0f;
+			if (!Camera::Get().worldToScreen(cx / cnt, cy / cnt, cz / cnt, sx, sy)) continue;
+
+			RenderTooltip* tt = new RenderTooltip;
+			tt->text = names.empty() ? "Face" : ("Face " + names);
+			tt->x = sx;
+			tt->y = sy;
+			RQ::Get().queue.push((RenderTask*)tt);
+		}
 	}
 
 	void genPyramid() {

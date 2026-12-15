@@ -50,7 +50,7 @@ add_executable(Stereometria3D
  "include/solids/solid.h" 
  "include/utility/var3d.h" 
  "include/render/rendertask.h" 
- "include/render/renderqueue.h" "include/render/cam.h" "include/control/ClickManager.h")
+ "include/render/renderqueue.h" "include/render/cam.h" "include/control/ClickManager.h" "include/render/tooltip.h")
 
 target_include_directories(Stereometria3D PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include

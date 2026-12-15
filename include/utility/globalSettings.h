@@ -36,6 +36,19 @@ public:
     float CameraNearPlane = 0.1f;
     float CameraFarPlane = 1000.0f;
 
+    // Uklad wspolrzednych (osie X, Y, Z + kreski co 1 jednostke) i nieskonczona siatka
+    sf::Color AxisXColor = sf::Color(235, 75, 75, 255);
+    sf::Color AxisYColor = sf::Color(75, 215, 105, 255);
+    sf::Color AxisZColor = sf::Color(80, 150, 255, 255);
+    float AxisThickness = 2.5f;         // grubosc glownych osi w pikselach
+    float AxisTickThickness = 1.5f;     // grubosc kresek podzialki w pikselach
+    float AxisTickHalfLength = 0.08f;   // polowa dlugosci kreski podzialki w jednostkach swiata
+
+    sf::Color GridColor = sf::Color(190, 205, 230, 95); // kolor i alpha siatki w dodatnim oktancie
+    float GridLineWidth = 1.0f;                         // grubosc linii siatki w pikselach
+    float GridNegativeAlphaScale = 0.35f;               // przygaszenie siatki w ujemnych oktantach (0..1)
+    float GridFadeDistance = 30.0f;                     // odleglosc wygaszania nieskonczonej siatki i osi
+
 private:
     GS() = default;
 

@@ -4,6 +4,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <queue>
 #include <vector>
@@ -18,6 +19,7 @@ class Window {
 public:
 	sf::RenderWindow RW;
 	bool Wireframe = false;
+	bool drawGrid = true;
 
 	Window() = default;
 
@@ -134,6 +136,7 @@ public:
 		glClearColor(bg.r / 255.0f, bg.g / 255.0f, bg.b / 255.0f, bg.a / 255.0f);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+		drawCoordinateSystem();
 		draw();
 
 		RW.display();
@@ -156,14 +159,32 @@ private:
 		glm::vec2 corner; // (-1,-1) .. (1,1)
 	};
 
+	struct AxisQuadVertex {
+		glm::vec3 posA;
+		glm::vec3 posB;
+		glm::vec2 quad; // x: 0 (A) / 1 (B), y: -1 / +1
+		glm::vec4 color;
+		float thickness;
+	};
+
+	struct GridQuadVertex {
+		glm::vec3 pos;
+		glm::vec3 normal;
+		glm::vec2 gridCoord;
+	};
+
 	bool glReady = false;
 	GLuint faceProgram = 0;
 	GLuint edgeProgram = 0;
 	GLuint vertexProgram = 0;
+	GLuint axisProgram = 0;
+	GLuint gridProgram = 0;
 
 	GLuint faceVAO = 0, faceVBO = 0;
 	GLuint edgeVAO = 0, edgeVBO = 0;
 	GLuint vertexVAO = 0, vertexVBO = 0;
+	GLuint axisVAO = 0, axisVBO = 0;
+	GLuint gridVAO = 0, gridVBO = 0;
 
 	static glm::vec4 toGlmColor(const sf::Color& c) {
 		return glm::vec4(c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f);
@@ -306,9 +327,119 @@ private:
 			}
 		)";
 
+		// Shader osi i kresek podzialki: grube linie w przestrzeni ekranu + kolor per odcinek + wygaszanie z odlegloscia
+		const char* axisVS = R"(#version 330 core
+			layout (location = 0) in vec3 aPosA;
+			layout (location = 1) in vec3 aPosB;
+			layout (location = 2) in vec2 aQuad;
+			layout (location = 3) in vec4 aColor;
+			layout (location = 4) in float aThickness;
+			uniform mat4 uVP;
+			uniform vec2 uViewport;
+			out vec4 vColor;
+			out vec3 vWorldPos;
+			void main() {
+				vColor = aColor;
+				vWorldPos = mix(aPosA, aPosB, aQuad.x);
+				vec4 clipA = uVP * vec4(aPosA, 1.0);
+				vec4 clipB = uVP * vec4(aPosB, 1.0);
+				vec2 ndcA = clipA.xy / clipA.w;
+				vec2 ndcB = clipB.xy / clipB.w;
+				vec2 scrA = ndcA * uViewport * 0.5;
+				vec2 scrB = ndcB * uViewport * 0.5;
+				vec2 delta = scrB - scrA;
+				float len = length(delta);
+				vec2 dir = (len > 1e-5) ? (delta / len) : vec2(1.0, 0.0);
+				vec2 perp = vec2(-dir.y, dir.x);
+				vec2 offsetNdc = perp * aQuad.y * (aThickness * 0.5) / (uViewport * 0.5);
+				vec4 clip = mix(clipA, clipB, aQuad.x);
+				clip.xy += offsetNdc * clip.w;
+				gl_Position = clip;
+			}
+		)";
+		const char* axisFS = R"(#version 330 core
+			in vec4 vColor;
+			in vec3 vWorldPos;
+			uniform vec3 uCamPos;
+			uniform float uFadeDist;
+			out vec4 FragColor;
+			void main() {
+				float dist = length(vWorldPos - uCamPos);
+				float fade = 1.0 - smoothstep(uFadeDist * 0.55, uFadeDist, dist);
+				float alpha = vColor.a * fade;
+				if (alpha <= 0.005) discard;
+				FragColor = vec4(vColor.rgb, alpha);
+			}
+		)";
+
+		// Shader nieskonczonej siatki na 3 plaszczyznach (XY, XZ, YZ) z fwidth() i discard poza liniami
+		const char* gridVS = R"(#version 330 core
+			layout (location = 0) in vec3 aPos;
+			layout (location = 1) in vec3 aNormal;
+			layout (location = 2) in vec2 aGridCoord;
+			uniform mat4 uVP;
+			out vec3 vWorldPos;
+			out vec3 vPlaneNormal;
+			out vec2 vGridCoord;
+			void main() {
+				vWorldPos = aPos;
+				vPlaneNormal = aNormal;
+				vGridCoord = aGridCoord;
+				gl_Position = uVP * vec4(aPos, 1.0);
+			}
+		)";
+		const char* gridFS = R"(#version 330 core
+			in vec3 vWorldPos;
+			in vec3 vPlaneNormal;
+			in vec2 vGridCoord;
+			uniform vec3 uCamPos;
+			uniform vec4 uGridColor;
+			uniform float uGridLineWidth;
+			uniform float uGridNegativeAlphaScale;
+			uniform float uFadeDist;
+			out vec4 FragColor;
+			void main() {
+				vec2 fw = max(fwidth(vGridCoord), vec2(1e-5));
+				vec2 grid = abs(fract(vGridCoord - 0.5) - 0.5) / fw;
+
+				float halfW = max(uGridLineWidth * 0.5, 0.5);
+				float lineX = (1.0 - smoothstep(halfW - 0.5, halfW + 0.5, grid.x)) * (1.0 - smoothstep(0.18, 0.5, fw.x));
+				float lineY = (1.0 - smoothstep(halfW - 0.5, halfW + 0.5, grid.y)) * (1.0 - smoothstep(0.18, 0.5, fw.y));
+				float lineAlpha = max(lineX, lineY);
+
+				// Pomijamy linie dokladnie na glownych osiach X, Y, Z
+				vec2 axisDistPx = abs(vGridCoord) / fw;
+				if (min(axisDistPx.x, axisDistPx.y) < halfW + 1.0) {
+					discard;
+				}
+
+				if (lineAlpha <= 0.001) {
+					discard;
+				}
+
+				bool isPositiveOctant = (vWorldPos.x >= -0.001 && vWorldPos.y >= -0.001 && vWorldPos.z >= -0.001);
+				float octantFactor = isPositiveOctant ? 1.0 : uGridNegativeAlphaScale;
+
+				float distToCam = length(vWorldPos - uCamPos);
+				float distFade = 1.0 - smoothstep(uFadeDist * 0.35, uFadeDist, distToCam);
+
+				vec3 viewDir = normalize(uCamPos - vWorldPos);
+				float angleFade = smoothstep(0.04, 0.22, abs(dot(viewDir, normalize(vPlaneNormal))));
+
+				float finalAlpha = uGridColor.a * lineAlpha * octantFactor * distFade * angleFade;
+				if (finalAlpha <= 0.005) {
+					discard;
+				}
+
+				FragColor = vec4(uGridColor.rgb, finalAlpha);
+			}
+		)";
+
 		faceProgram = linkProgram(faceVS, faceFS);
 		edgeProgram = linkProgram(edgeVS, edgeFS);
 		vertexProgram = linkProgram(vertexVS, vertexFS);
+		axisProgram = linkProgram(axisVS, axisFS);
+		gridProgram = linkProgram(gridVS, gridFS);
 
 		// VAO / VBO dla scian
 		glGenVertexArrays(1, &faceVAO);
@@ -342,6 +473,34 @@ private:
 		glEnableVertexAttribArray(1);
 		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(PointQuadVertex), reinterpret_cast<void*>(offsetof(PointQuadVertex, corner)));
 
+		// VAO / VBO dla osi i kresek podzialki
+		glGenVertexArrays(1, &axisVAO);
+		glGenBuffers(1, &axisVBO);
+		glBindVertexArray(axisVAO);
+		glBindBuffer(GL_ARRAY_BUFFER, axisVBO);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(AxisQuadVertex), reinterpret_cast<void*>(offsetof(AxisQuadVertex, posA)));
+		glEnableVertexAttribArray(1);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(AxisQuadVertex), reinterpret_cast<void*>(offsetof(AxisQuadVertex, posB)));
+		glEnableVertexAttribArray(2);
+		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(AxisQuadVertex), reinterpret_cast<void*>(offsetof(AxisQuadVertex, quad)));
+		glEnableVertexAttribArray(3);
+		glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(AxisQuadVertex), reinterpret_cast<void*>(offsetof(AxisQuadVertex, color)));
+		glEnableVertexAttribArray(4);
+		glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(AxisQuadVertex), reinterpret_cast<void*>(offsetof(AxisQuadVertex, thickness)));
+
+		// VAO / VBO dla nieskonczonej siatki 3 plaszczyzn
+		glGenVertexArrays(1, &gridVAO);
+		glGenBuffers(1, &gridVBO);
+		glBindVertexArray(gridVAO);
+		glBindBuffer(GL_ARRAY_BUFFER, gridVBO);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(GridQuadVertex), reinterpret_cast<void*>(offsetof(GridQuadVertex, pos)));
+		glEnableVertexAttribArray(1);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(GridQuadVertex), reinterpret_cast<void*>(offsetof(GridQuadVertex, normal)));
+		glEnableVertexAttribArray(2);
+		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(GridQuadVertex), reinterpret_cast<void*>(offsetof(GridQuadVertex, gridCoord)));
+
 		glBindVertexArray(0);
 		glBindBuffer(GL_ARRAY_BUFFER, 0);
 		glReady = true;
@@ -357,13 +516,212 @@ private:
 			if (edgeVAO) glDeleteVertexArrays(1, &edgeVAO);
 			if (vertexVBO) glDeleteBuffers(1, &vertexVBO);
 			if (vertexVAO) glDeleteVertexArrays(1, &vertexVAO);
+			if (axisVBO) glDeleteBuffers(1, &axisVBO);
+			if (axisVAO) glDeleteVertexArrays(1, &axisVAO);
+			if (gridVBO) glDeleteBuffers(1, &gridVBO);
+			if (gridVAO) glDeleteVertexArrays(1, &gridVAO);
 			if (faceProgram) glDeleteProgram(faceProgram);
 			if (edgeProgram) glDeleteProgram(edgeProgram);
 			if (vertexProgram) glDeleteProgram(vertexProgram);
+			if (axisProgram) glDeleteProgram(axisProgram);
+			if (gridProgram) glDeleteProgram(gridProgram);
 		}
 		faceVBO = faceVAO = edgeVBO = edgeVAO = vertexVBO = vertexVAO = 0;
-		faceProgram = edgeProgram = vertexProgram = 0;
+		axisVBO = axisVAO = gridVBO = gridVAO = 0;
+		faceProgram = edgeProgram = vertexProgram = axisProgram = gridProgram = 0;
 		glReady = false;
+	}
+
+	void drawCoordinateSystem() {
+		if (!glReady) return;
+		const sf::Vector2u winSize = RW.getSize();
+		if (winSize.x == 0 || winSize.y == 0) return;
+
+		const float aspect = static_cast<float>(winSize.x) / static_cast<float>(winSize.y);
+		const glm::vec2 viewport(static_cast<float>(winSize.x), static_cast<float>(winSize.y));
+
+		Camera& cam = Camera::Get();
+		const glm::mat4 view = cam.getViewMatrix();
+		const glm::mat4 proj = cam.getProjectionMatrix(aspect);
+		const glm::mat4 vp = proj * view;
+
+		if (drawGrid) {
+			drawInfiniteGrid(cam, vp);
+		}
+		drawCoordinateAxes(cam, view, vp, viewport);
+	}
+
+	void drawInfiniteGrid(const Camera& cam, const glm::mat4& vp) {
+		const float fadeDist = GS::Get().GridFadeDistance;
+		const float R = fadeDist * 1.25f;
+		const float cx = std::floor(cam.position.x);
+		const float cy = std::floor(cam.position.y);
+		const float cz = std::floor(cam.position.z);
+
+		std::vector<GridQuadVertex> quads;
+		quads.reserve(18);
+
+		auto addPlane = [&](const glm::vec3& p0, const glm::vec3& p1, const glm::vec3& p2, const glm::vec3& p3,
+			const glm::vec3& normal,
+			const glm::vec2& uv0, const glm::vec2& uv1, const glm::vec2& uv2, const glm::vec2& uv3) {
+			quads.push_back({ p0, normal, uv0 });
+			quads.push_back({ p1, normal, uv1 });
+			quads.push_back({ p2, normal, uv2 });
+
+			quads.push_back({ p0, normal, uv0 });
+			quads.push_back({ p2, normal, uv2 });
+			quads.push_back({ p3, normal, uv3 });
+		};
+
+		// Plaszczyzna XZ (y = 0)
+		if (std::abs(cam.position.y) < R) {
+			glm::vec3 p0(cx - R, 0.0f, cz - R);
+			glm::vec3 p1(cx + R, 0.0f, cz - R);
+			glm::vec3 p2(cx + R, 0.0f, cz + R);
+			glm::vec3 p3(cx - R, 0.0f, cz + R);
+			addPlane(p0, p1, p2, p3, glm::vec3(0.0f, 1.0f, 0.0f),
+				glm::vec2(p0.x, p0.z), glm::vec2(p1.x, p1.z), glm::vec2(p2.x, p2.z), glm::vec2(p3.x, p3.z));
+		}
+
+		// Plaszczyzna XY (z = 0)
+		if (std::abs(cam.position.z) < R) {
+			glm::vec3 p0(cx - R, cy - R, 0.0f);
+			glm::vec3 p1(cx + R, cy - R, 0.0f);
+			glm::vec3 p2(cx + R, cy + R, 0.0f);
+			glm::vec3 p3(cx - R, cy + R, 0.0f);
+			addPlane(p0, p1, p2, p3, glm::vec3(0.0f, 0.0f, 1.0f),
+				glm::vec2(p0.x, p0.y), glm::vec2(p1.x, p1.y), glm::vec2(p2.x, p2.y), glm::vec2(p3.x, p3.y));
+		}
+
+		// Plaszczyzna YZ (x = 0)
+		if (std::abs(cam.position.x) < R) {
+			glm::vec3 p0(0.0f, cy - R, cz - R);
+			glm::vec3 p1(0.0f, cy + R, cz - R);
+			glm::vec3 p2(0.0f, cy + R, cz + R);
+			glm::vec3 p3(0.0f, cy - R, cz + R);
+			addPlane(p0, p1, p2, p3, glm::vec3(1.0f, 0.0f, 0.0f),
+				glm::vec2(p0.y, p0.z), glm::vec2(p1.y, p1.z), glm::vec2(p2.y, p2.z), glm::vec2(p3.y, p3.z));
+		}
+
+		if (quads.empty()) return;
+
+		const glm::vec4 gridColor = toGlmColor(GS::Get().GridColor);
+
+		glDisable(GL_CULL_FACE);
+		glDepthMask(GL_FALSE);
+
+		glUseProgram(gridProgram);
+		glUniformMatrix4fv(glGetUniformLocation(gridProgram, "uVP"), 1, GL_FALSE, glm::value_ptr(vp));
+		glUniform3fv(glGetUniformLocation(gridProgram, "uCamPos"), 1, glm::value_ptr(cam.position));
+		glUniform4fv(glGetUniformLocation(gridProgram, "uGridColor"), 1, glm::value_ptr(gridColor));
+		glUniform1f(glGetUniformLocation(gridProgram, "uGridLineWidth"), GS::Get().GridLineWidth);
+		glUniform1f(glGetUniformLocation(gridProgram, "uGridNegativeAlphaScale"), GS::Get().GridNegativeAlphaScale);
+		glUniform1f(glGetUniformLocation(gridProgram, "uFadeDist"), fadeDist);
+
+		glBindVertexArray(gridVAO);
+		glBindBuffer(GL_ARRAY_BUFFER, gridVBO);
+		glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(quads.size() * sizeof(GridQuadVertex)), quads.data(), GL_DYNAMIC_DRAW);
+		glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(quads.size()));
+
+		glDepthMask(GL_TRUE);
+		glBindVertexArray(0);
+	}
+
+	void drawCoordinateAxes(const Camera& cam, const glm::mat4& view, const glm::mat4& vp, const glm::vec2& viewport) {
+		const float fadeDist = GS::Get().GridFadeDistance;
+		const float extent = fadeDist * 1.15f;
+		const float zNear = -GS::Get().CameraNearPlane - 0.001f;
+		const float axisThick = GS::Get().AxisThickness;
+		const float tickThick = GS::Get().AxisTickThickness;
+		const float tickHalf = GS::Get().AxisTickHalfLength;
+
+		const glm::vec4 colX = toGlmColor(GS::Get().AxisXColor);
+		const glm::vec4 colY = toGlmColor(GS::Get().AxisYColor);
+		const glm::vec4 colZ = toGlmColor(GS::Get().AxisZColor);
+
+		std::vector<AxisQuadVertex> quads;
+		quads.reserve(2048);
+
+		auto pushSegment = [&](glm::vec3 pA, glm::vec3 pB, const glm::vec4& color, float thickness) {
+			const float zA = (view * glm::vec4(pA, 1.0f)).z;
+			const float zB = (view * glm::vec4(pB, 1.0f)).z;
+			if (zA > zNear && zB > zNear) return;
+			if (zA > zNear) {
+				float t = (zNear - zA) / (zB - zA);
+				pA = glm::mix(pA, pB, t);
+			}
+			else if (zB > zNear) {
+				float t = (zNear - zB) / (zA - zB);
+				pB = glm::mix(pB, pA, t);
+			}
+
+			quads.push_back({ pA, pB, glm::vec2(0.0f, -1.0f), color, thickness });
+			quads.push_back({ pA, pB, glm::vec2(1.0f, -1.0f), color, thickness });
+			quads.push_back({ pA, pB, glm::vec2(1.0f,  1.0f), color, thickness });
+
+			quads.push_back({ pA, pB, glm::vec2(0.0f, -1.0f), color, thickness });
+			quads.push_back({ pA, pB, glm::vec2(1.0f,  1.0f), color, thickness });
+			quads.push_back({ pA, pB, glm::vec2(0.0f,  1.0f), color, thickness });
+		};
+
+		// Os X (y = 0, z = 0) + kreski co 1 jednostke
+		if (std::hypot(cam.position.y, cam.position.z) < extent) {
+			int minI = static_cast<int>(std::floor(cam.position.x - extent));
+			int maxI = static_cast<int>(std::ceil(cam.position.x + extent));
+			pushSegment(glm::vec3(static_cast<float>(minI), 0.0f, 0.0f),
+				glm::vec3(static_cast<float>(maxI), 0.0f, 0.0f), colX, axisThick);
+			for (int k = minI; k <= maxI; ++k) {
+				if (k == 0) continue;
+				float fk = static_cast<float>(k);
+				pushSegment(glm::vec3(fk, -tickHalf, 0.0f), glm::vec3(fk, tickHalf, 0.0f), colX, tickThick);
+				pushSegment(glm::vec3(fk, 0.0f, -tickHalf), glm::vec3(fk, 0.0f, tickHalf), colX, tickThick);
+			}
+		}
+
+		// Os Y (x = 0, z = 0) + kreski co 1 jednostke
+		if (std::hypot(cam.position.x, cam.position.z) < extent) {
+			int minI = static_cast<int>(std::floor(cam.position.y - extent));
+			int maxI = static_cast<int>(std::ceil(cam.position.y + extent));
+			pushSegment(glm::vec3(0.0f, static_cast<float>(minI), 0.0f),
+				glm::vec3(0.0f, static_cast<float>(maxI), 0.0f), colY, axisThick);
+			for (int k = minI; k <= maxI; ++k) {
+				if (k == 0) continue;
+				float fk = static_cast<float>(k);
+				pushSegment(glm::vec3(-tickHalf, fk, 0.0f), glm::vec3(tickHalf, fk, 0.0f), colY, tickThick);
+				pushSegment(glm::vec3(0.0f, fk, -tickHalf), glm::vec3(0.0f, fk, tickHalf), colY, tickThick);
+			}
+		}
+
+		// Os Z (x = 0, y = 0) + kreski co 1 jednostke
+		if (std::hypot(cam.position.x, cam.position.y) < extent) {
+			int minI = static_cast<int>(std::floor(cam.position.z - extent));
+			int maxI = static_cast<int>(std::ceil(cam.position.z + extent));
+			pushSegment(glm::vec3(0.0f, 0.0f, static_cast<float>(minI)),
+				glm::vec3(0.0f, 0.0f, static_cast<float>(maxI)), colZ, axisThick);
+			for (int k = minI; k <= maxI; ++k) {
+				if (k == 0) continue;
+				float fk = static_cast<float>(k);
+				pushSegment(glm::vec3(-tickHalf, 0.0f, fk), glm::vec3(tickHalf, 0.0f, fk), colZ, tickThick);
+				pushSegment(glm::vec3(0.0f, -tickHalf, fk), glm::vec3(0.0f, tickHalf, fk), colZ, tickThick);
+			}
+		}
+
+		if (quads.empty()) return;
+
+		glDisable(GL_CULL_FACE);
+		glDepthMask(GL_TRUE);
+
+		glUseProgram(axisProgram);
+		glUniformMatrix4fv(glGetUniformLocation(axisProgram, "uVP"), 1, GL_FALSE, glm::value_ptr(vp));
+		glUniform2fv(glGetUniformLocation(axisProgram, "uViewport"), 1, glm::value_ptr(viewport));
+		glUniform3fv(glGetUniformLocation(axisProgram, "uCamPos"), 1, glm::value_ptr(cam.position));
+		glUniform1f(glGetUniformLocation(axisProgram, "uFadeDist"), fadeDist);
+
+		glBindVertexArray(axisVAO);
+		glBindBuffer(GL_ARRAY_BUFFER, axisVBO);
+		glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(quads.size() * sizeof(AxisQuadVertex)), quads.data(), GL_DYNAMIC_DRAW);
+		glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(quads.size()));
+		glBindVertexArray(0);
 	}
 
 	void drawFaces(const Solid* solid, const glm::mat4& vp, const glm::vec3& camPos) {

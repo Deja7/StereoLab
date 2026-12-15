@@ -68,11 +68,11 @@ public:
 		faces.resize(5);
 		for (int i = 0; i < 5; i++) faces[i] = new Face();
 
-		vertices[0] = new Vertex(-1, -1, -1);
-		vertices[1] = new Vertex(1, -1, -1);
-		vertices[2] = new Vertex(1, -1, 1);
-		vertices[3] = new Vertex(-1, -1, 1);
-		vertices[4] = new Vertex(0, 1, 0);
+		vertices[0] = new Vertex(-1, 0, -1);
+		vertices[1] = new Vertex(1, 0, -1);
+		vertices[2] = new Vertex(1, 0, 1);
+		vertices[3] = new Vertex(-1, 0, 1);
+		vertices[4] = new Vertex(0, 2, 0);
 
 		edges[0]->p1 = vertices[0];
 		edges[0]->p2 = vertices[1];

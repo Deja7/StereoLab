@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(Stereometria3D VERSION 0.1.0 LANGUAGES CXX)
+project(Stereometria3D VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,6 +26,16 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SFML)
 
+FetchContent_Declare(
+    glm
+    GIT_REPOSITORY https://github.com/g-truc/glm.git
+    GIT_TAG        1.0.1
+    GIT_SHALLOW    ON
+)
+FetchContent_MakeAvailable(glm)
+
+add_subdirectory(external/glad)
+
 # Główny plik wykonywalny aplikacji
 add_executable(Stereometria3D
     src/main.cpp
@@ -35,12 +45,12 @@ add_executable(Stereometria3D
     include/tasks/Task.hpp
     include/tasks/TaskValidator.hpp
     include/utility/num.h
- "include/utility/v2d.h" 
+ "include/utility/vec.h" 
  "include/utility/globalSettings.h" 
  "include/solids/solid.h" 
  "include/utility/var3d.h" 
  "include/render/rendertask.h" 
- "include/render/renderqueue.h")
+ "include/render/renderqueue.h" "include/render/cam.h")
 
 target_include_directories(Stereometria3D PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -51,4 +61,6 @@ target_link_libraries(Stereometria3D PRIVATE
     sfml-window
     sfml-system
     OpenGL::GL
+    glad
+    glm::glm
 )

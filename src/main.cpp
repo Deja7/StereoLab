@@ -27,13 +27,16 @@ int main() {
 
 	Window W;
 	W.init();
-	
-	while (true) {
-		cube.draw();
 
-		W.draw();
+	sf::Clock clock;
+	while (W.RW.isOpen()) {
+		float dt = clock.restart().asSeconds();
 
 		W.handleEvents();
+		Camera::Get().update(dt, W.RW);
+
+		cube.draw();
+		W.Display();
 	}
 
 	return 0;

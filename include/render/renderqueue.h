@@ -3,7 +3,7 @@
 
 #define RQ RenderQueue
 
-#include "utility/v2d.h"
+#include "utility/vec.h"
 #include "render/rendertask.h"
 class RQ
 {

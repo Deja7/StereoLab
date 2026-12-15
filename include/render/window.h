@@ -81,6 +81,13 @@ public:
 					static_cast<float>(event.size.height)
 				);
 			}
+			else if (event.type == sf::Event::MouseButtonPressed) {
+				if (event.mouseButton.button == sf::Mouse::Left) {
+					float mx = sf::Mouse::getPosition(RW).x;
+					float my = sf::Mouse::getPosition(RW).y;
+					CM::Get().Run(mx, my);
+				}
+			}
 		}
 	}
 

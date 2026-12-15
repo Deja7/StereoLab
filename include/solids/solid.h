@@ -1,17 +1,38 @@
 #pragma once
 #include <vector>
+#include <string>
 #include <unordered_map>
+#include <iostream>
 #include "utility/var3d.h"
 #include "render/renderqueue.h"
-
+#include "control/ClickManager.h"
 class Unit {
 
 };
 
-class Vertex : public Unit, public Var3 {
+class Vertex : public Unit, public Var3, public Clickable {
 public:
 	using Var3::Var3;
+	int id = -1;
+	std::string name = "";
+	ClickZoneVertex czv;
+	Vertex(float ix, float iy, float iz, int id, std::string name) : id(id), name(name) {
+		x = ix;
+		y = iy;
+		z = iz;
 
+		czv.X = &x;
+		czv.Y = &y;
+		czv.Z = &z;
+		czv.r = 25;
+		czv.target = this;
+
+		CM::Get().RegisterZone(&czv);
+	}
+	void OnClick() {
+		std::cout << "Clicked on vertex " << name << ", id=" << id << "\n";
+		std::cout << x.val() << " " << y.val() << " " << z.val() << "\n";
+	}
 };
 
 class Edge : public Unit {
@@ -46,21 +67,6 @@ public:
 		RQ::Get().queue.push((RenderTask*)rt);
 	}
 
-	void genCube() {
-		vertices.resize(8);
-		edges.resize(12);
-		faces.resize(6);
-
-		vertices[0] = new Vertex(-1, -1, -1);
-		vertices[1] = new Vertex(1, -1, -1);
-		vertices[2] = new Vertex(1, -1, 1);
-		vertices[3] = new Vertex(-1, -1, 1);
-		vertices[4] = new Vertex(-1, 1, -1);
-		vertices[5] = new Vertex(1, 1, -1);
-		vertices[6] = new Vertex(1, 1, 1);
-		vertices[7] = new Vertex(-1, 1, 1);
-	}
-
 	void genPyramid() {
 		vertices.resize(5);
 		edges.resize(8);
@@ -68,11 +74,11 @@ public:
 		faces.resize(5);
 		for (int i = 0; i < 5; i++) faces[i] = new Face();
 
-		vertices[0] = new Vertex(-1, 0, -1);
-		vertices[1] = new Vertex(1, 0, -1);
-		vertices[2] = new Vertex(1, 0, 1);
-		vertices[3] = new Vertex(-1, 0, 1);
-		vertices[4] = new Vertex(0, 2, 0);
+		vertices[0] = new Vertex(-1, 0, -1, 0, "A");
+		vertices[1] = new Vertex(1, 0, -1, 1, "B");
+		vertices[2] = new Vertex(1, 0, 1, 2, "C");
+		vertices[3] = new Vertex(-1, 0, 1, 3, "D");
+		vertices[4] = new Vertex(0, 2, 0, 4, "S");
 
 		edges[0]->p1 = vertices[0];
 		edges[0]->p2 = vertices[1];

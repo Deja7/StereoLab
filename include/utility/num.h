@@ -7,6 +7,8 @@
 #include <stack>
 #include <set>
 #include <unordered_map>
+#include <memory>
+#include <cstddef>
 #define ll long long
 #define chars "+-*/()[].,"
 
@@ -15,109 +17,173 @@ namespace NP {
 
 	class Primitive {
 	public:
-		virtual std::string strValue() { return ""; }
-		virtual double dbValue() { return 0; }
+		virtual ~Primitive() = default;
+		virtual std::string strValue() const { return ""; }
+		virtual double dbValue() const { return 0.0; }
 	};
+
+	using Ptr = std::shared_ptr<Primitive>;
 
 	class Whole : public Primitive {
 	public:
-		ll Value;
-		Whole() : Value(0) {}
-		Whole(ll value) : Value((ll)value) {}
-		Whole(int value) : Value((ll)value) {}
+		ll Value = 0;
+		Whole() = default;
+		Whole(ll value) : Value(value) {}
+		Whole(int value) : Value(static_cast<ll>(value)) {}
 
-		std::string strValue() { return std::to_string(Value); }
-		double dbValue() { return (double)Value; }
+		std::string strValue() const override { return std::to_string(Value); }
+		double dbValue() const override { return static_cast<double>(Value); }
 	};
 
 	class Decimal : public Primitive {
 	public:
-		double Value;
-		Decimal() : Value(0.0) {}
+		double Value = 0.0;
+		Decimal() = default;
 		Decimal(double value) : Value(value) {}
-		Decimal(float value) : Value(value) {}
+		Decimal(float value) : Value(static_cast<double>(value)) {}
 
-		std::string strValue() { return std::to_string(Value); }
-		double dbValue() { return Value; }
+		std::string strValue() const override { return std::to_string(Value); }
+		double dbValue() const override { return Value; }
 	};
 
 	class Fraction : public Primitive {
 	public:
-		Primitive* Numerator;
-		Primitive* Denominator;
+		Ptr Numerator;
+		Ptr Denominator;
 
-		std::string strValue() {
-			return "[ " + Numerator->strValue() + " | " +
-				Denominator->strValue() + " ] ";
+		Fraction() = default;
+		Fraction(Ptr numerator, Ptr denominator)
+			: Numerator(std::move(numerator)), Denominator(std::move(denominator)) {}
+
+		std::string strValue() const override {
+			return "[ " + (Numerator ? Numerator->strValue() : "") + " | " +
+				(Denominator ? Denominator->strValue() : "") + " ] ";
 		}
 
-		double dbValue() { return Numerator->dbValue() / Denominator->dbValue(); }
+		double dbValue() const override {
+			if (!Numerator || !Denominator) return 0.0;
+			return Numerator->dbValue() / Denominator->dbValue();
+		}
 	};
 
 	class Addition : public Primitive {
 	public:
-		Primitive* Left;
-		Primitive* Right;
+		Ptr Left;
+		Ptr Right;
 
-		std::string strValue() { return Left->strValue() + " + " + Right->strValue() + " "; }
-		double dbValue() { return Left->dbValue() + Right->dbValue(); }
+		Addition() = default;
+		Addition(Ptr left, Ptr right) : Left(std::move(left)), Right(std::move(right)) {}
+
+		std::string strValue() const override {
+			return (Left ? Left->strValue() : "") + " + " + (Right ? Right->strValue() : "") + " ";
+		}
+		double dbValue() const override {
+			return (Left ? Left->dbValue() : 0.0) + (Right ? Right->dbValue() : 0.0);
+		}
 	};
 
 	class Subtraction : public Primitive {
 	public:
-		Primitive* Left;
-		Primitive* Right;
+		Ptr Left;
+		Ptr Right;
 
-		std::string strValue() { return Left->strValue() + " - " + Right->strValue() + " "; }
-		double dbValue() { return Left->dbValue() - Right->dbValue(); }
+		Subtraction() = default;
+		Subtraction(Ptr left, Ptr right) : Left(std::move(left)), Right(std::move(right)) {}
+
+		std::string strValue() const override {
+			return (Left ? Left->strValue() : "") + " - " + (Right ? Right->strValue() : "") + " ";
+		}
+		double dbValue() const override {
+			return (Left ? Left->dbValue() : 0.0) - (Right ? Right->dbValue() : 0.0);
+		}
 	};
 
 	class Multiplication : public Primitive {
 	public:
-		Primitive* Left;
-		Primitive* Right;
+		Ptr Left;
+		Ptr Right;
 
-		std::string strValue() { return Left->strValue() + " * " + Right->strValue() + " "; }
-		double dbValue() { return Left->dbValue() * Right->dbValue(); }
+		Multiplication() = default;
+		Multiplication(Ptr left, Ptr right) : Left(std::move(left)), Right(std::move(right)) {}
+
+		std::string strValue() const override {
+			return (Left ? Left->strValue() : "") + " * " + (Right ? Right->strValue() : "") + " ";
+		}
+		double dbValue() const override {
+			return (Left ? Left->dbValue() : 0.0) * (Right ? Right->dbValue() : 0.0);
+		}
 	};
 
 	class Division : public Primitive {
 	public:
-		Primitive* Left;
-		Primitive* Right;
+		Ptr Left;
+		Ptr Right;
 
-		std::string strValue() { return Left->strValue() + " / " + Right->strValue() + " "; }
-		double dbValue() { return Left->dbValue() / Right->dbValue(); }
+		Division() = default;
+		Division(Ptr left, Ptr right) : Left(std::move(left)), Right(std::move(right)) {}
+
+		std::string strValue() const override {
+			return (Left ? Left->strValue() : "") + " / " + (Right ? Right->strValue() : "") + " ";
+		}
+		double dbValue() const override {
+			if (!Left || !Right) return 0.0;
+			return Left->dbValue() / Right->dbValue();
+		}
 	};
 
 	class Parenthesis : public Primitive {
 	public:
-		Primitive* Value;
+		Ptr Value;
 
-		std::string strValue() { return "(" + Value->strValue() + ") "; }
-		double dbValue() { return Value->dbValue(); }
+		Parenthesis() = default;
+		explicit Parenthesis(Ptr value) : Value(std::move(value)) {}
+
+		std::string strValue() const override {
+			return "(" + (Value ? Value->strValue() : "") + ") ";
+		}
+		double dbValue() const override {
+			return Value ? Value->dbValue() : 0.0;
+		}
 	};
 
 	class Root : public Primitive {
 	public:
-		Primitive* Nth;
-		Primitive* Value;
-		std::string strValue() { return "ROOT(" + Value->strValue() + ", " + Nth->strValue() + ") "; }
-		double dbValue() { return pow(Value->dbValue(), 1.0 / Nth->dbValue()); }
+		Ptr Nth;
+		Ptr Value;
+
+		Root() = default;
+		Root(Ptr value, Ptr nth) : Nth(std::move(nth)), Value(std::move(value)) {}
+
+		std::string strValue() const override {
+			return "ROOT(" + (Value ? Value->strValue() : "") + ", " + (Nth ? Nth->strValue() : "") + ") ";
+		}
+		double dbValue() const override {
+			if (!Value || !Nth) return 0.0;
+			return pow(Value->dbValue(), 1.0 / Nth->dbValue());
+		}
 	};
 
 	class Power : public Primitive {
 	public:
-		Primitive* Nth;
-		Primitive* Value;
-		std::string strValue() { return "POW(" + Value->strValue() + ", " + Nth->strValue() + ") "; }
-		double dbValue() { return pow(Value->dbValue(), Nth->dbValue()); }
+		Ptr Nth;
+		Ptr Value;
+
+		Power() = default;
+		Power(Ptr value, Ptr nth) : Nth(std::move(nth)), Value(std::move(value)) {}
+
+		std::string strValue() const override {
+			return "POW(" + (Value ? Value->strValue() : "") + ", " + (Nth ? Nth->strValue() : "") + ") ";
+		}
+		double dbValue() const override {
+			if (!Value || !Nth) return 0.0;
+			return pow(Value->dbValue(), Nth->dbValue());
+		}
 	};
 
 	class PI : public Primitive {
 	public:
-		std::string strValue() { return "PI "; }
-		double dbValue() { return 3.141592653589793; }
+		std::string strValue() const override { return "PI "; }
+		double dbValue() const override { return 3.141592653589793; }
 	};
 
 }
@@ -227,11 +293,11 @@ private:
 				ops.push(token);
 			}
 			else if (token == ")") {
-				while (ops.top() != "(") {
+				while (!ops.empty() && ops.top() != "(") {
 					out.pb(ops.top());
 					ops.pop();
 				}
-				ops.pop();
+				if (!ops.empty()) ops.pop();
 			}
 			i++;
 		}
@@ -282,81 +348,64 @@ private:
 	}
 
 	// expr -> term ( ('+' | '-') term )*
-	NP::Primitive* rdParseExpr(const std::vector<std::string>& tokens, size_t& pos, bool& ok) {
-		NP::Primitive* left = rdParseTerm(tokens, pos, ok);
+	NP::Ptr rdParseExpr(const std::vector<std::string>& tokens, size_t& pos, bool& ok) {
+		NP::Ptr left = rdParseTerm(tokens, pos, ok);
 		if (!ok) return nullptr;
 
 		while (pos < tokens.size() && (tokens[pos] == "+" || tokens[pos] == "-")) {
 			std::string op = tokens[pos++];
-			NP::Primitive* right = rdParseTerm(tokens, pos, ok);
+			NP::Ptr right = rdParseTerm(tokens, pos, ok);
 			if (!ok) return nullptr;
 
 			if (op == "+") {
-				auto* node = new NP::Addition();
-				node->Left = left;
-				node->Right = right;
-				left = node;
+				left = std::make_shared<NP::Addition>(std::move(left), std::move(right));
 			}
 			else {
-				auto* node = new NP::Subtraction();
-				node->Left = left;
-				node->Right = right;
-				left = node;
+				left = std::make_shared<NP::Subtraction>(std::move(left), std::move(right));
 			}
 		}
 		return left;
 	}
 
 	// term -> unary ( ('*' | '/') unary )*
-	NP::Primitive* rdParseTerm(const std::vector<std::string>& tokens, size_t& pos, bool& ok) {
-		NP::Primitive* left = rdParseUnary(tokens, pos, ok);
+	NP::Ptr rdParseTerm(const std::vector<std::string>& tokens, size_t& pos, bool& ok) {
+		NP::Ptr left = rdParseUnary(tokens, pos, ok);
 		if (!ok) return nullptr;
 
 		while (pos < tokens.size() && (tokens[pos] == "*" || tokens[pos] == "/")) {
 			std::string op = tokens[pos++];
-			NP::Primitive* right = rdParseUnary(tokens, pos, ok);
+			NP::Ptr right = rdParseUnary(tokens, pos, ok);
 			if (!ok) return nullptr;
 
 			if (op == "*") {
-				auto* node = new NP::Multiplication();
-				node->Left = left;
-				node->Right = right;
-				left = node;
+				left = std::make_shared<NP::Multiplication>(std::move(left), std::move(right));
 			}
 			else {
-				auto* node = new NP::Division();
-				node->Left = left;
-				node->Right = right;
-				left = node;
+				left = std::make_shared<NP::Division>(std::move(left), std::move(right));
 			}
 		}
 		return left;
 	}
 
 	// unary -> ('+' | '-') unary | primary
-	NP::Primitive* rdParseUnary(const std::vector<std::string>& tokens, size_t& pos, bool& ok) {
+	NP::Ptr rdParseUnary(const std::vector<std::string>& tokens, size_t& pos, bool& ok) {
 		if (pos < tokens.size() && tokens[pos] == "+") {
 			pos++;
 			return rdParseUnary(tokens, pos, ok);
 		}
 		if (pos < tokens.size() && tokens[pos] == "-") {
 			pos++;
-			NP::Primitive* operand = rdParseUnary(tokens, pos, ok);
+			NP::Ptr operand = rdParseUnary(tokens, pos, ok);
 			if (!ok) return nullptr;
 
-			auto* sub = new NP::Subtraction();
-			sub->Left = new NP::Whole(0);
-			sub->Right = operand;
-
-			auto* par = new NP::Parenthesis();
-			par->Value = sub;
-			return par;
+			auto sub = std::make_shared<NP::Subtraction>(std::make_shared<NP::Whole>(0), std::move(operand));
+			return std::make_shared<NP::Parenthesis>(std::move(sub));
 		}
 		return rdParsePrimary(tokens, pos, ok);
 	}
 
 	// primary -> '(' expr ')' | 'ROOT' '(' expr ',' expr ')' | 'POWER' '(' expr ',' expr ')' | 'PI' | number
-	NP::Primitive* rdParsePrimary(const std::vector<std::string>& tokens, size_t& pos, bool& ok) {
+	NP::Ptr rdParsePrimary(const std::vector<std::string>& tokens, size_t& pos, bool& ok) {
 		if (pos >= tokens.size()) {
 			ok = false;
 			return nullptr;
@@ -366,55 +415,47 @@ private:
 
 		if (tok == "(") {
 			pos++;
-			NP::Primitive* inner = rdParseExpr(tokens, pos, ok);
+			NP::Ptr inner = rdParseExpr(tokens, pos, ok);
 			if (!ok || !expectToken(tokens, pos, ")", ok)) return nullptr;
 
-			auto* node = new NP::Parenthesis();
-			node->Value = inner;
-			return node;
+			return std::make_shared<NP::Parenthesis>(std::move(inner));
 		}
 
 		if (tok == "ROOT") {
 			pos++;
 			if (!expectToken(tokens, pos, "(", ok)) return nullptr;
-			NP::Primitive* val = rdParseExpr(tokens, pos, ok);
+			NP::Ptr val = rdParseExpr(tokens, pos, ok);
 			if (!ok || !expectToken(tokens, pos, ",", ok)) return nullptr;
-			NP::Primitive* nth = rdParseExpr(tokens, pos, ok);
+			NP::Ptr nth = rdParseExpr(tokens, pos, ok);
 			if (!ok || !expectToken(tokens, pos, ")", ok)) return nullptr;
 
-			auto* node = new NP::Root();
-			node->Value = val;
-			node->Nth = nth;
-			return node;
+			return std::make_shared<NP::Root>(std::move(val), std::move(nth));
 		}
 
 		if (tok == "POWER") {
 			pos++;
 			if (!expectToken(tokens, pos, "(", ok)) return nullptr;
-			NP::Primitive* val = rdParseExpr(tokens, pos, ok);
+			NP::Ptr val = rdParseExpr(tokens, pos, ok);
 			if (!ok || !expectToken(tokens, pos, ",", ok)) return nullptr;
-			NP::Primitive* nth = rdParseExpr(tokens, pos, ok);
+			NP::Ptr nth = rdParseExpr(tokens, pos, ok);
 			if (!ok || !expectToken(tokens, pos, ")", ok)) return nullptr;
 
-			auto* node = new NP::Power();
-			node->Value = val;
-			node->Nth = nth;
-			return node;
+			return std::make_shared<NP::Power>(std::move(val), std::move(nth));
 		}
 
 		if (tok == "PI") {
 			pos++;
-			return new NP::PI();
+			return std::make_shared<NP::PI>();
 		}
 
 		if (isValidWhole(tok)) {
 			pos++;
 			try {
-				return new NP::Whole(std::stoll(tok));
+				return std::make_shared<NP::Whole>(std::stoll(tok));
 			}
 			catch (...) {
 				try {
-					return new NP::Decimal(std::stod(tok));
+					return std::make_shared<NP::Decimal>(std::stod(tok));
 				}
 				catch (...) {
 					ok = false;
@@ -426,7 +467,7 @@ private:
 		if (isValidDecimal(tok)) {
 			pos++;
 			try {
-				return new NP::Decimal(std::stod(tok));
+				return std::make_shared<NP::Decimal>(std::stod(tok));
 			}
 			catch (...) {
 				ok = false;
@@ -440,36 +481,47 @@ private:
 
 	bool recursiveDescent(const std::vector<std::string>& tokens) {
 		if (tokens.empty()) {
-			Value = nullptr;
+			Value.reset();
 			return false;
 		}
 
 		size_t pos = 0;
 		bool ok = true;
-		NP::Primitive* root = rdParseExpr(tokens, pos, ok);
+		NP::Ptr root = rdParseExpr(tokens, pos, ok);
 
-		if (!ok || pos != tokens.size() || root == nullptr) {
-			Value = nullptr;
+		if (!ok || pos != tokens.size() || !root) {
+			Value.reset();
 			return false;
 		}
 
-		Value = root;
+		Value = std::move(root);
 		return true;
 	}
 
-	public:
-	NP::Primitive* Value;
-	Var() { Value = nullptr; }
-	Var(int a) { Value = (NP::Primitive*)(new NP::Whole(a)); }
-	Var(long long a) { Value = (NP::Primitive*)(new NP::Whole(a)); }
+public:
+	NP::Ptr Value;
 
-	Var(float a) { Value = (NP::Primitive*)(new NP::Decimal(a)); }
-	Var(double a) { Value = (NP::Primitive*)(new NP::Decimal(a)); }
+	Var() = default;
+	Var(std::nullptr_t) : Value(nullptr) {}
+	Var(int a) : Value(std::make_shared<NP::Whole>(a)) {}
+	Var(long long a) : Value(std::make_shared<NP::Whole>(a)) {}
 
-	Var(NP::Primitive* np) { Value = np; }
+	Var(float a) : Value(std::make_shared<NP::Decimal>(a)) {}
+	Var(double a) : Value(std::make_shared<NP::Decimal>(a)) {}
 
-	void printStr() {
-		std::cout << Value->strValue();
+	Var(NP::Ptr np) : Value(std::move(np)) {}
+	explicit Var(NP::Primitive* np) : Value(np) {}
+
+	Var(const Var&) = default;
+	Var(Var&&) noexcept = default;
+	Var& operator=(const Var&) = default;
+	Var& operator=(Var&&) noexcept = default;
+	~Var() = default;
+
+	void printStr() const {
+		if (Value) {
+			std::cout << Value->strValue();
+		}
 	}
 
 	bool genFromText(std::string input) {
@@ -489,75 +541,47 @@ private:
 		return 1;
 	}
 
-	double val() {
-		return Value->dbValue();
+	double val() const {
+		return Value ? Value->dbValue() : 0.0;
 	}
 
-	Var operator+(const Var other) {
-		NP::Addition* tmp = new NP::Addition;
-		tmp->Left = this->Value;
-		tmp->Right = other.Value;
-		Var out(tmp);
-		return out;
+	Var operator+(const Var& other) const {
+		return Var(std::make_shared<NP::Addition>(Value, other.Value));
 	}
 
-	Var operator-(const Var other) {
-		NP::Subtraction* tmp = new NP::Subtraction;
-		tmp->Left = this->Value;
-		tmp->Right = other.Value;
-		Var out(tmp);
-		return out;
+	Var operator-(const Var& other) const {
+		return Var(std::make_shared<NP::Subtraction>(Value, other.Value));
 	}
 
-	Var operator*(const Var other) {
-		NP::Multiplication* tmp = new NP::Multiplication;
-		tmp->Left = this->Value;
-		tmp->Right = other.Value;
-		Var out(tmp);
-		return out;
+	Var operator*(const Var& other) const {
+		return Var(std::make_shared<NP::Multiplication>(Value, other.Value));
 	}
 
-	Var operator/(const Var other) {
-		NP::Division* tmp = new NP::Division;
-		tmp->Left = this->Value;
-		tmp->Right = other.Value;
-		Var out(tmp);
-		return out;
+	Var operator/(const Var& other) const {
+		return Var(std::make_shared<NP::Division>(Value, other.Value));
 	}
 
-
-	void operator=(double a) {
-		Value = (NP::Primitive*)new NP::Decimal;
-		((NP::Decimal*)Value)->Value = a;
+	Var& operator=(double a) {
+		Value = std::make_shared<NP::Decimal>(a);
+		return *this;
 	}
 
-	void operator=(float a) {
-		Value = (NP::Primitive*)new NP::Decimal;
-		((NP::Decimal*)Value)->Value = a;
+	Var& operator=(float a) {
+		Value = std::make_shared<NP::Decimal>(a);
+		return *this;
 	}
 
-	void operator=(ll a) {
-		Value = (NP::Primitive*)new NP::Whole;
-		((NP::Whole*)Value)->Value = a;
+	Var& operator=(ll a) {
+		Value = std::make_shared<NP::Whole>(a);
+		return *this;
 	}
 
-	void operator=(int a) {
-		Value = (NP::Primitive*)new NP::Whole;
-		((NP::Whole*)Value)->Value = a;
+	Var& operator=(int a) {
+		Value = std::make_shared<NP::Whole>(a);
+		return *this;
 	}
 
-	void operator=(Var other) {
-		Value = other.Value;
-	}
-
-	Var sqrt() {
-		Var tmp;
-		NP::Root* root = new NP::Root;
-		NP::Whole* whole2 = new NP::Whole;
-		whole2->Value = 2;
-		root->Nth = whole2;
-		root->Value = this->Value;
-		tmp.Value = (NP::Primitive*)root;
-		return tmp;
+	Var sqrt() const {
+		return Var(std::make_shared<NP::Root>(Value, std::make_shared<NP::Whole>(2)));
 	}
 };

@@ -43,7 +43,6 @@ int main() {
 	//NP::Whole tmp(3);
 	//std::cout << tmp.strValue();
 
-
 	Solid cube;
 	cube.genPyramid();
 

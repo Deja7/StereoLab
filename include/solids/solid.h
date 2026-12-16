@@ -18,18 +18,25 @@ public:
 	std::string name = "";
 	bool selected = false;
 	ClickZoneVertex czv;
-	Vertex(float ix, float iy, float iz, int id, std::string name) : id(id), name(name) {
-		x = ix;
-		y = iy;
-		z = iz;
-
+	void setZone() {
 		czv.X = &x;
 		czv.Y = &y;
 		czv.Z = &z;
 		czv.r = 25;
 		czv.target = this;
-
 		CM::Get().RegisterZone(&czv);
+	}
+	Vertex(float ix, float iy, float iz, int id, std::string name) : id(id), name(name) {
+		x = ix;
+		y = iy;
+		z = iz;
+		setZone();
+	}
+	Vertex(Var ix, Var iy, Var iz, int id, std::string name) : id(id), name(name) {
+		x = ix;
+		y = iy;
+		z = iz;
+		setZone();
 	}
 	void OnClick() {
 		std::cout << "Clicked on vertex " << name << ", id=" << id << "\n";
@@ -85,12 +92,16 @@ public:
 				sx, sy)) continue;
 
 			RenderTooltip* tt = new RenderTooltip;
-			std::ostringstream oss;
-			oss << (v->name.empty() ? ("V" + std::to_string(v->id)) : v->name)
-				<< " (" << v->x.val() << ", " << v->y.val() << ", " << v->z.val() << ")";
-			tt->text = oss.str();
+			const std::string label = v->name.empty() ? ("V" + std::to_string(v->id)) : v->name;
+			tt->parts.push_back(TooltipPart::Text(label + " ("));
+			tt->parts.push_back(TooltipPart::Math(v->x.Value));
+			tt->parts.push_back(TooltipPart::Text(", "));
+			tt->parts.push_back(TooltipPart::Math(v->y.Value));
+			tt->parts.push_back(TooltipPart::Text(", "));
+			tt->parts.push_back(TooltipPart::Math(v->z.Value));
+			tt->parts.push_back(TooltipPart::Text(")"));
 			tt->x = sx;
-			tt->y = sy;
+			tt->y = sy+25;
 			RQ::Get().queue.push((RenderTask*)tt);
 		}
 
@@ -143,7 +154,8 @@ public:
 		faces.resize(5);
 		for (int i = 0; i < 5; i++) faces[i] = new Face();
 
-		vertices[0] = new Vertex(-1, 0, -1, 0, "A");
+		vertices[0] = new Vertex(Var("-PI/3"), Var("ROOT(2,6)"), Var("-1"), 0, "A");
+		//vertices[0] = new Vertex(-1, 0, -1, 0, "A");
 		vertices[1] = new Vertex(1, 0, -1, 1, "B");
 		vertices[2] = new Vertex(1, 0, 1, 2, "C");
 		vertices[3] = new Vertex(-1, 0, 1, 3, "D");

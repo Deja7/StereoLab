@@ -2,7 +2,9 @@
 //#include "solids/solid.h"
 #include <vector>
 #include <string>
+#include <utility>
 #include <SFML/System/Vector3.hpp>
+#include "utility/num.h"
 class Solid;
 
 #define RT_SOLID 0
@@ -27,11 +29,30 @@ public:
 	}
 };
 
+struct TooltipPart {
+	std::string text; 
+	NP::Ptr expr;     
+
+	static TooltipPart Text(std::string s) {
+		TooltipPart p;
+		p.text = std::move(s);
+		return p;
+	}
+	static TooltipPart Math(NP::Ptr e) {
+		TooltipPart p;
+		p.expr = std::move(e);
+		return p;
+	}
+};
+
 class RenderTooltip : public RenderTask {
 public:
 	std::string text;
+	NP::Ptr expr;                  // opcjonalne gotowe drzewo Var::Value (rysowane po prefiksie text)
+	std::vector<TooltipPart> parts; // opcjonalna lista mieszanych segmentow tekst + NP::Ptr
 	float x = 0.0f;
 	float y = 0.0f;
+	unsigned int fontSize = 24;
 	RenderTooltip() {
 		type = RT_TOOLTIP;
 		priority = 4;

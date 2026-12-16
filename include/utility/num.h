@@ -15,9 +15,25 @@
 //number Primitives
 namespace NP {
 
+	enum class NodeType {
+		Primitive,
+		Whole,
+		Decimal,
+		Fraction,
+		Addition,
+		Subtraction,
+		Multiplication,
+		Division,
+		Parenthesis,
+		Root,
+		Power,
+		PI
+	};
+
 	class Primitive {
 	public:
 		virtual ~Primitive() = default;
+		virtual NodeType getType() const { return NodeType::Primitive; }
 		virtual std::string strValue() const { return ""; }
 		virtual double dbValue() const { return 0.0; }
 	};
@@ -31,6 +47,7 @@ namespace NP {
 		Whole(ll value) : Value(value) {}
 		Whole(int value) : Value(static_cast<ll>(value)) {}
 
+		NodeType getType() const override { return NodeType::Whole; }
 		std::string strValue() const override { return std::to_string(Value); }
 		double dbValue() const override { return static_cast<double>(Value); }
 	};
@@ -42,6 +59,7 @@ namespace NP {
 		Decimal(double value) : Value(value) {}
 		Decimal(float value) : Value(static_cast<double>(value)) {}
 
+		NodeType getType() const override { return NodeType::Decimal; }
 		std::string strValue() const override { return std::to_string(Value); }
 		double dbValue() const override { return Value; }
 	};
@@ -55,6 +73,7 @@ namespace NP {
 		Fraction(Ptr numerator, Ptr denominator)
 			: Numerator(std::move(numerator)), Denominator(std::move(denominator)) {}
 
+		NodeType getType() const override { return NodeType::Fraction; }
 		std::string strValue() const override {
 			return "[ " + (Numerator ? Numerator->strValue() : "") + " | " +
 				(Denominator ? Denominator->strValue() : "") + " ] ";
@@ -74,6 +93,7 @@ namespace NP {
 		Addition() = default;
 		Addition(Ptr left, Ptr right) : Left(std::move(left)), Right(std::move(right)) {}
 
+		NodeType getType() const override { return NodeType::Addition; }
 		std::string strValue() const override {
 			return (Left ? Left->strValue() : "") + " + " + (Right ? Right->strValue() : "") + " ";
 		}
@@ -90,6 +110,7 @@ namespace NP {
 		Subtraction() = default;
 		Subtraction(Ptr left, Ptr right) : Left(std::move(left)), Right(std::move(right)) {}
 
+		NodeType getType() const override { return NodeType::Subtraction; }
 		std::string strValue() const override {
 			return (Left ? Left->strValue() : "") + " - " + (Right ? Right->strValue() : "") + " ";
 		}
@@ -106,6 +127,7 @@ namespace NP {
 		Multiplication() = default;
 		Multiplication(Ptr left, Ptr right) : Left(std::move(left)), Right(std::move(right)) {}
 
+		NodeType getType() const override { return NodeType::Multiplication; }
 		std::string strValue() const override {
 			return (Left ? Left->strValue() : "") + " * " + (Right ? Right->strValue() : "") + " ";
 		}
@@ -122,6 +144,7 @@ namespace NP {
 		Division() = default;
 		Division(Ptr left, Ptr right) : Left(std::move(left)), Right(std::move(right)) {}
 
+		NodeType getType() const override { return NodeType::Division; }
 		std::string strValue() const override {
 			return (Left ? Left->strValue() : "") + " / " + (Right ? Right->strValue() : "") + " ";
 		}
@@ -138,6 +161,7 @@ namespace NP {
 		Parenthesis() = default;
 		explicit Parenthesis(Ptr value) : Value(std::move(value)) {}
 
+		NodeType getType() const override { return NodeType::Parenthesis; }
 		std::string strValue() const override {
 			return "(" + (Value ? Value->strValue() : "") + ") ";
 		}
@@ -154,6 +178,7 @@ namespace NP {
 		Root() = default;
 		Root(Ptr value, Ptr nth) : Nth(std::move(nth)), Value(std::move(value)) {}
 
+		NodeType getType() const override { return NodeType::Root; }
 		std::string strValue() const override {
 			return "ROOT(" + (Value ? Value->strValue() : "") + ", " + (Nth ? Nth->strValue() : "") + ") ";
 		}
@@ -171,6 +196,7 @@ namespace NP {
 		Power() = default;
 		Power(Ptr value, Ptr nth) : Nth(std::move(nth)), Value(std::move(value)) {}
 
+		NodeType getType() const override { return NodeType::Power; }
 		std::string strValue() const override {
 			return "POW(" + (Value ? Value->strValue() : "") + ", " + (Nth ? Nth->strValue() : "") + ") ";
 		}
@@ -182,10 +208,8 @@ namespace NP {
 
 	class PI : public Primitive {
 	public:
-		std::string strValue() const override { 
-			//return "PI "; 
-			return sf::String(L"\u03C0") + " ";
-		}
+		NodeType getType() const override { return NodeType::PI; }
+		std::string strValue() const override { return "PI "; }
 		double dbValue() const override { return 3.141592653589793; }
 	};
 
@@ -514,6 +538,8 @@ public:
 
 	Var(NP::Ptr np) : Value(std::move(np)) {}
 	explicit Var(NP::Primitive* np) : Value(np) {}
+
+	Var(std::string in) { genFromText(in); }
 
 	Var(const Var&) = default;
 	Var(Var&&) noexcept = default;

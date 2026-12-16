@@ -13,6 +13,7 @@
 #include "utility/texLib.h"
 #include "render/rendertask.h"
 #include "render/renderqueue.h"
+#include "render/mathText.h"
 #include "render/cam.h"
 #include "solids/solid.h"
 
@@ -143,13 +144,7 @@ public:
 			static_cast<float>(winSize.y)
 		)));
 
-		sf::Text sftext;
-		sftext.setString(task->text);
-		sftext.setFont(font);
-		const sf::FloatRect bounds = sftext.getLocalBounds();
-		sftext.setOrigin(bounds.left + bounds.width * 0.5f, bounds.top + bounds.height * 0.5f);
-		sftext.setPosition(task->x, task->y + 20.0f);
-		RW.draw(sftext);
+		MathText::drawTooltip(RW, *task, font, task->y, sf::Color::White);
 
 		RW.popGLStates();
 		glViewport(0, 0, static_cast<GLsizei>(winSize.x), static_cast<GLsizei>(winSize.y));

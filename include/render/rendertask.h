@@ -52,6 +52,7 @@ public:
 	std::vector<TooltipPart> parts; // opcjonalna lista mieszanych segmentow tekst + NP::Ptr
 	float x = 0.0f;
 	float y = 0.0f;
+	bool centerY = false;          // true => (x, y) to dokladny srodek ramki (zarowno w poziomie, jak i w pionie)
 	unsigned int fontSize = 24;
 	RenderTooltip() {
 		type = RT_TOOLTIP;

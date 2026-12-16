@@ -96,11 +96,15 @@ public:
 			if (onExecute) onExecute(true);
 		}
 		else if (mode == ToolMode::Radio) {
+			const bool changed = !active;
 			if (onRadioSelect) {
 				onRadioSelect(this);
 			}
 			else {
 				active = true;
+			}
+			if (changed) {
+				CM::Get().UnClickAll();
 			}
 			if (onExecute) onExecute(active);
 		}

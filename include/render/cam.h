@@ -51,7 +51,8 @@ public:
 
     // Przelicza punkt 3D ze swiata na wspolrzedne 2D ekranu SFML (Y w dol).
     // Zwraca false, jesli punkt jest za kamera lub poza zakresem near/far.
-    bool worldToScreen(const glm::vec3& worldPos, float& outX, float& outY) const {
+    // Opcjonalnie zapisuje glebie clip.w w outClipW.
+    bool worldToScreen(const glm::vec3& worldPos, float& outX, float& outY, float* outClipW = nullptr) const {
         const float screenW = GS::Get().ScreenRes.x;
         const float screenH = GS::Get().ScreenRes.y;
         if (screenW <= 0.0f || screenH <= 0.0f) return false;
@@ -68,11 +69,49 @@ public:
         // OpenGL NDC [-1, 1] (Y w gore) -> wspolrzedne okna SFML [0..W, 0..H] (Y w dol)
         outX = (ndc.x * 0.5f + 0.5f) * screenW;
         outY = (0.5f - ndc.y * 0.5f) * screenH;
+        if (outClipW) *outClipW = clip.w;
         return true;
     }
 
-    bool worldToScreen(float wx, float wy, float wz, float& outX, float& outY) const {
-        return worldToScreen(glm::vec3(wx, wy, wz), outX, outY);
+    bool worldToScreen(float wx, float wy, float wz, float& outX, float& outY, float* outClipW = nullptr) const {
+        return worldToScreen(glm::vec3(wx, wy, wz), outX, outY, outClipW);
+    }
+
+    // Przelicza promien w jednostkach swiata na promien w pikselach na ekranie dla danej glebi clipW.
+    float worldRadiusToScreen(float worldRadius, float clipW) const {
+        const float screenH = GS::Get().ScreenRes.y;
+        if (screenH <= 0.0f || clipW <= 0.0f) return 0.0f;
+        const float tanHalfFov = std::tan(glm::radians(FOV) * 0.5f);
+        if (tanHalfFov <= 1e-5f) return 0.0f;
+        return (worldRadius * screenH) / (2.0f * clipW * tanHalfFov);
+    }
+
+    // Przycina odcinek 3D do near-plane i rzutuje oba jego konce na wspolrzedne ekranu 2D.
+    bool projectSegmentToScreen(
+        glm::vec3& ioWorldA,
+        glm::vec3& ioWorldB,
+        glm::vec2& outScrA,
+        glm::vec2& outScrB,
+        float* outClipWA = nullptr,
+        float* outClipWB = nullptr) const
+    {
+        const glm::mat4 view = getViewMatrix();
+        const float zNear = -GS::Get().CameraNearPlane - 0.001f;
+        const float zA = (view * glm::vec4(ioWorldA, 1.0f)).z;
+        const float zB = (view * glm::vec4(ioWorldB, 1.0f)).z;
+        if (zA > zNear && zB > zNear) return false;
+
+        if (zA > zNear) {
+            const float tClip = (zNear - zA) / (zB - zA);
+            ioWorldA = glm::mix(ioWorldA, ioWorldB, tClip);
+        }
+        else if (zB > zNear) {
+            const float tClip = (zNear - zB) / (zA - zB);
+            ioWorldB = glm::mix(ioWorldB, ioWorldA, tClip);
+        }
+
+        return worldToScreen(ioWorldA, outScrA.x, outScrA.y, outClipWA) &&
+               worldToScreen(ioWorldB, outScrB.x, outScrB.y, outClipWB);
     }
 
     void rotate(float yawDeltaRad, float pitchDeltaRad) {

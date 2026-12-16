@@ -1,6 +1,8 @@
 #pragma once
 
 #include <SFML/Graphics.hpp>
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <vector>
 #include <unordered_set>
@@ -59,29 +61,40 @@ public:
 
 class ClickZoneVertex : public ClickZone {
 public:
+    static constexpr float VERTEX_PRIORITY_OFFSET = -10000.0f;
+
     Var* X = nullptr;
     Var* Y = nullptr;
     Var* Z = nullptr;
-    float r = 0.0f;
+    float r = 0.0f;           // aktualny obliczony promien ekranowy (px)
+    float worldRadius = 0.0f; // 0 => uzyj automatycznie GS::Get().VertexRadius
+    float hitPadding = 3.0f;  // dodatkowy margines w pikselach ulatwiajacy trafienie
+    float minScreenRadius = 5.0f;
 
     ClickZoneVertex() = default;
-    ClickZoneVertex(Var* iX, Var* iY, Var* iZ, float r)
-        : X(iX), Y(iY), Z(iZ), r(r) {}
+    ClickZoneVertex(Var* iX, Var* iY, Var* iZ, float customWorldRadius = 0.0f)
+        : X(iX), Y(iY), Z(iZ), worldRadius(customWorldRadius) {}
 
     bool isClicked(float iX, float iY) override {
         if (!X || !Y || !Z) return false;
 
-        float x = 0.0f;
-        float y = 0.0f;
-        if (!Camera::Get().worldToScreen(
+        const Camera& cam = Camera::Get();
+        float sx = 0.0f, sy = 0.0f, clipW = 0.0f;
+        if (!cam.worldToScreen(
             static_cast<float>(X->val()),
             static_cast<float>(Y->val()),
             static_cast<float>(Z->val()),
-            x, y)) {
+            sx, sy, &clipW)) {
             return false;
         }
 
-        return ((x - iX) * (x - iX) + (y - iY) * (y - iY)) <= (r * r);
+        const float wr = (worldRadius > 0.0f) ? worldRadius : GS::Get().VertexRadius;
+        const float renderedScreenR = cam.worldRadiusToScreen(wr, clipW);
+        r = std::max(renderedScreenR + hitPadding, minScreenRadius);
+
+        const float dx = sx - iX;
+        const float dy = sy - iY;
+        return (dx * dx + dy * dy) <= (r * r);
     }
 
     float getClickPriority() const override {
@@ -92,8 +105,71 @@ public:
             static_cast<float>(Y->val()),
             static_cast<float>(Z->val())
         );
-        return glm::length(worldPos - Camera::Get().position);
+        // Wierzcholki zawsze maja wyzszy priorytet niz krawedzie (ale nizszy niz UI -100000)
+        return glm::length(worldPos - Camera::Get().position) + VERTEX_PRIORITY_OFFSET;
     }
+};
+
+class ClickZoneEdge : public ClickZone {
+public:
+    Var3* p1 = nullptr;
+    Var3* p2 = nullptr;
+    float hitPadding = 6.5f; // dodatkowy margines w pikselach poza polowa EdgeThickness
+
+    ClickZoneEdge() = default;
+    ClickZoneEdge(Var3* a, Var3* b, float padding = 4.5f)
+        : p1(a), p2(b), hitPadding(padding) {}
+
+    bool isClicked(float iX, float iY) override {
+        if (!p1 || !p2) return false;
+
+        const Camera& cam = Camera::Get();
+        glm::vec3 worldA(
+            static_cast<float>(p1->x.val()),
+            static_cast<float>(p1->y.val()),
+            static_cast<float>(p1->z.val())
+        );
+        glm::vec3 worldB(
+            static_cast<float>(p2->x.val()),
+            static_cast<float>(p2->y.val()),
+            static_cast<float>(p2->z.val())
+        );
+
+        glm::vec2 scrA(0.0f), scrB(0.0f);
+        float wA = 0.0f, wB = 0.0f;
+        if (!cam.projectSegmentToScreen(worldA, worldB, scrA, scrB, &wA, &wB)) {
+            return false;
+        }
+
+        const glm::vec2 mouse(iX, iY);
+        const glm::vec2 ab = scrB - scrA;
+        const float abLenSq = glm::dot(ab, ab);
+        float t = 0.0f;
+        if (abLenSq > 1e-6f) {
+            t = std::clamp(glm::dot(mouse - scrA, ab) / abLenSq, 0.0f, 1.0f);
+        }
+
+        const glm::vec2 closest = scrA + t * ab;
+        const glm::vec2 diff = mouse - closest;
+        const float halfHitW = GS::Get().EdgeThickness * 0.5f + hitPadding;
+        if (glm::dot(diff, diff) > halfHitW * halfHitW) {
+            return false;
+        }
+
+        // Interpolacja perspektywicznie poprawna punktu 3D pod kursorem dla dokladnego priorytetu glebi
+        const float invW = (1.0f - t) / wA + t / wB;
+        const float w = (invW > 1e-6f) ? (1.0f / invW) : wA;
+        const glm::vec3 hitWorld = w * (((1.0f - t) / wA) * worldA + (t / wB) * worldB);
+        lastHitDepth = glm::length(hitWorld - cam.position);
+        return true;
+    }
+
+    float getClickPriority() const override {
+        return lastHitDepth;
+    }
+
+private:
+    float lastHitDepth = std::numeric_limits<float>::max();
 };
 
 #define CM ClickManager
@@ -110,6 +186,16 @@ public:
 
     void RegisterZone(ClickZone* zone) {
         if (zone) set.insert(zone);
+    }
+
+    void UnClickAll() {
+        // Kopia zbioru na wypadek modyfikacji stref wewnatrz UnClick()
+        std::vector<ClickZone*> snapshot(set.begin(), set.end());
+        for (ClickZone* Z : snapshot) {
+            if (Z && Z->target) {
+                Z->target->UnClick();
+            }
+        }
     }
 
     void Run(float x, float y) {
@@ -134,13 +220,7 @@ public:
             return;
         }
 
-        // Kopia zbioru na wypadek modyfikacji stref wewnatrz UnClick()
-        std::vector<ClickZone*> snapshot(set.begin(), set.end());
-        for (ClickZone* Z : snapshot) {
-            if (Z && Z->target) {
-                Z->target->UnClick();
-            }
-        }
+        UnClickAll();
     }
 
 private:

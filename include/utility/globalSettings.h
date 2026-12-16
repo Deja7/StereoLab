@@ -52,6 +52,14 @@ public:
     float GridNegativeAlphaScale = 0.35f;               // przygaszenie siatki w ujemnych oktantach (0..1)
     float GridFadeDistance = 30.0f;                     // odleglosc wygaszania nieskonczonej siatki i osi
 
+    // Tooltipy
+    sf::Color TooltipTextColor = sf::Color(245, 248, 255, 255);
+    sf::Color TooltipBgColor = sf::Color(15, 20, 38, 195);
+    sf::Color TooltipBorderColor = sf::Color(160, 185, 225, 110);
+    float TooltipPaddingX = 12.0f;
+    float TooltipPaddingY = 7.0f;
+    float TooltipCornerRadius = 9.0f;
+
 private:
     GS() = default;
 

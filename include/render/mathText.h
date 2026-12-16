@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "utility/num.h"
+#include "utility/globalSettings.h"
 #include "render/rendertask.h"
 
 class MathText {
@@ -76,7 +77,55 @@ public:
 		return total;
 	}
 
-	// Rysuje zlozony tooltip wycentrowany w poziomie w centerX; topY to gorna krawedz calego wzoru.
+	static void drawRoundedRect(
+		sf::RenderTarget& target,
+		float x,
+		float y,
+		float width,
+		float height,
+		float radius,
+		const sf::Color& fillColor,
+		const sf::Color& outlineColor,
+		float outlineThickness = 1.0f)
+	{
+		if (width <= 0.0f || height <= 0.0f) return;
+
+		const float r = std::max(0.0f, std::min({ radius, width * 0.5f, height * 0.5f }));
+		constexpr int cornerSteps = 8;
+		constexpr float pi = 3.14159265358979323846f;
+
+		sf::ConvexShape shape;
+		shape.setPointCount(cornerSteps * 4);
+
+		const sf::Vector2f centers[4] = {
+			{ x + width - r, y + r },          // prawy gorny
+			{ x + width - r, y + height - r }, // prawy dolny
+			{ x + r,         y + height - r }, // lewy dolny
+			{ x + r,         y + r }           // lewy gorny
+		};
+		const float startAngles[4] = { -pi * 0.5f, 0.0f, pi * 0.5f, pi };
+
+		std::size_t idx = 0;
+		for (int c = 0; c < 4; ++c) {
+			for (int i = 0; i < cornerSteps; ++i) {
+				const float t = static_cast<float>(i) / static_cast<float>(cornerSteps - 1);
+				const float angle = startAngles[c] + t * (pi * 0.5f);
+				shape.setPoint(idx++, sf::Vector2f(
+					centers[c].x + std::cos(angle) * r,
+					centers[c].y + std::sin(angle) * r
+				));
+			}
+		}
+
+		shape.setFillColor(fillColor);
+		if (outlineThickness > 0.0f && outlineColor.a > 0) {
+			shape.setOutlineColor(outlineColor);
+			shape.setOutlineThickness(outlineThickness);
+		}
+		target.draw(shape);
+	}
+
+	// Rysuje zlozony tooltip wycentrowany w poziomie w centerX; topY to gorna krawedz ramki tooltipu.
 	static void drawPartsCentered(
 		sf::RenderTarget& target,
 		const std::vector<TooltipPart>& parts,
@@ -84,13 +133,32 @@ public:
 		unsigned int fontSize,
 		float centerX,
 		float topY,
-		const sf::Color& color = sf::Color::White)
+		const sf::Color& color = sf::Color::White,
+		bool drawBackground = true)
 	{
 		if (parts.empty()) return;
 
 		const MathBox total = measureParts(parts, font, fontSize);
+		const float padX = drawBackground ? GS::Get().TooltipPaddingX : 0.0f;
+		const float padY = drawBackground ? GS::Get().TooltipPaddingY : 0.0f;
+
+		if (drawBackground) {
+			const float boxW = total.width + 2.0f * padX;
+			const float boxH = total.totalHeight() + 2.0f * padY;
+			const float boxX = std::round(centerX - boxW * 0.5f);
+			const float boxY = std::round(topY);
+			drawRoundedRect(
+				target,
+				boxX, boxY, boxW, boxH,
+				GS::Get().TooltipCornerRadius,
+				GS::Get().TooltipBgColor,
+				GS::Get().TooltipBorderColor,
+				1.0f
+			);
+		}
+
 		float curX = centerX - total.width * 0.5f;
-		const float baselineY = topY + total.ascent;
+		const float baselineY = topY + padY + total.ascent;
 
 		for (const auto& part : parts) {
 			if (part.expr) {
@@ -116,8 +184,19 @@ public:
 	{
 		const unsigned int size = (task.fontSize > 0) ? task.fontSize : 24u;
 
+		auto drawResolved = [&](const std::vector<TooltipPart>& parts) {
+			if (parts.empty()) return;
+			float yPos = topY;
+			if (task.centerY) {
+				const MathBox total = measureParts(parts, font, size);
+				const float boxH = total.totalHeight() + 2.0f * GS::Get().TooltipPaddingY;
+				yPos = topY - boxH * 0.5f;
+			}
+			drawPartsCentered(target, parts, font, size, task.x, yPos, color);
+		};
+
 		if (!task.parts.empty()) {
-			drawPartsCentered(target, task.parts, font, size, task.x, topY, color);
+			drawResolved(task.parts);
 			return;
 		}
 
@@ -127,13 +206,12 @@ public:
 				parts.push_back(TooltipPart::Text(task.text));
 			}
 			parts.push_back(TooltipPart::Math(task.expr));
-			drawPartsCentered(target, parts, font, size, task.x, topY, color);
+			drawResolved(parts);
 			return;
 		}
 
 		if (!task.text.empty()) {
-			std::vector<TooltipPart> parts = parseString(task.text);
-			drawPartsCentered(target, parts, font, size, task.x, topY, color);
+			drawResolved(parseString(task.text));
 		}
 	}
 

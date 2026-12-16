@@ -2,6 +2,7 @@
 #include <vector>
 #include <string>
 #include <sstream>
+#include <iomanip>
 #include <unordered_map>
 #include <iostream>
 #include "utility/var3d.h"
@@ -22,9 +23,11 @@ public:
 		czv.X = &x;
 		czv.Y = &y;
 		czv.Z = &z;
-		czv.r = 25;
 		czv.target = this;
 		CM::Get().RegisterZone(&czv);
+	}
+	~Vertex() override {
+		CM::Get().RemoveZone(&czv);
 	}
 	Vertex(float ix, float iy, float iz, int id, std::string name) : id(id), name(name) {
 		x = ix;
@@ -38,22 +41,55 @@ public:
 		z = iz;
 		setZone();
 	}
-	void OnClick() {
+	void OnClick() override {
 		std::cout << "Clicked on vertex " << name << ", id=" << id << "\n";
 		std::cout << x.val() << " " << y.val() << " " << z.val() << "\n";
 		selected = !selected;
 	}
-	void UnClick() {
+	void UnClick() override {
 		selected = false;
 	}
 };
 
-class Edge : public Unit {
+class Edge : public Unit, public Clickable {
 public:
-	Vertex* p1;
-	Vertex* p2;
+	Vertex* p1 = nullptr;
+	Vertex* p2 = nullptr;
 
 	bool selected = false;
+	ClickZoneEdge cze;
+
+	Edge() = default;
+	Edge(Vertex* v1, Vertex* v2) : p1(v1), p2(v2) {
+		setZone();
+	}
+	~Edge() override {
+		CM::Get().RemoveZone(&cze);
+	}
+
+	void setZone() {
+		cze.p1 = p1;
+		cze.p2 = p2;
+		cze.target = this;
+		CM::Get().RegisterZone(&cze);
+	}
+
+	std::string name() const {
+		if (!p1 || !p2) return "";
+		return (p1->name <= p2->name) ? (p1->name + p2->name) : (p2->name + p1->name);
+	}
+
+	void OnClick() override {
+		selected = !selected;
+		if (p1 && p2) {
+			std::cout << "Clicked on edge |" << name() << "| " << length().val() << "\n";
+		}
+	}
+
+	void UnClick() override {
+		selected = false;
+	}
+
 	Var length() {
 		Var l = 0;
 		Var dx = p1->x - p2->x;
@@ -115,10 +151,11 @@ public:
 
 			RenderTooltip* tt = new RenderTooltip;
 			std::ostringstream oss;
-			oss << "|" << e->p1->name << e->p2->name << "| = " << e->length().val();
+			oss << "|" << e->name() << "| = " << std::setprecision(4) << e->length().val();
 			tt->text = oss.str();
 			tt->x = sx;
 			tt->y = sy;
+			tt->centerY = true;
 			RQ::Get().queue.push((RenderTask*)tt);
 		}
 
@@ -150,7 +187,6 @@ public:
 	void genPyramid() {
 		vertices.resize(5);
 		edges.resize(8);
-		for (int i = 0; i < 8; i++) edges[i] = new Edge();
 		faces.resize(5);
 		for (int i = 0; i < 5; i++) faces[i] = new Face();
 
@@ -161,22 +197,14 @@ public:
 		vertices[3] = new Vertex(-1, 0, 1, 3, "D");
 		vertices[4] = new Vertex(0, 2, 0, 4, "S");
 
-		edges[0]->p1 = vertices[0];
-		edges[0]->p2 = vertices[1];
-		edges[1]->p1 = vertices[1];
-		edges[1]->p2 = vertices[2];
-		edges[2]->p1 = vertices[2];
-		edges[2]->p2 = vertices[3];
-		edges[3]->p1 = vertices[3];
-		edges[3]->p2 = vertices[0];
-		edges[4]->p1 = vertices[0];
-		edges[4]->p2 = vertices[4];
-		edges[5]->p1 = vertices[1];
-		edges[5]->p2 = vertices[4];
-		edges[6]->p1 = vertices[2];
-		edges[6]->p2 = vertices[4];
-		edges[7]->p1 = vertices[3];
-		edges[7]->p2 = vertices[4];
+		edges[0] = new Edge(vertices[0], vertices[1]);
+		edges[1] = new Edge(vertices[1], vertices[2]);
+		edges[2] = new Edge(vertices[2], vertices[3]);
+		edges[3] = new Edge(vertices[3], vertices[0]);
+		edges[4] = new Edge(vertices[0], vertices[4]);
+		edges[5] = new Edge(vertices[1], vertices[4]);
+		edges[6] = new Edge(vertices[2], vertices[4]);
+		edges[7] = new Edge(vertices[3], vertices[4]);
 
 		faces[0]->v.resize(4);
 		faces[1]->v.resize(3);

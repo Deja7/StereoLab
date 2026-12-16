@@ -144,7 +144,7 @@ public:
 			static_cast<float>(winSize.y)
 		)));
 
-		MathText::drawTooltip(RW, *task, font, task->y, sf::Color::White);
+		MathText::drawTooltip(RW, *task, font, task->y, GS::Get().TooltipTextColor);
 
 		RW.popGLStates();
 		glViewport(0, 0, static_cast<GLsizei>(winSize.x), static_cast<GLsizei>(winSize.y));

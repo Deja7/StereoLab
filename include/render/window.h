@@ -21,6 +21,7 @@ public:
 	sf::RenderWindow RW;
 	bool Wireframe = false;
 	bool drawGrid = true;
+	bool drawCords = true;
 
 	sf::Font font;
 
@@ -498,6 +499,7 @@ private:
 			uniform float uGridLineWidth;
 			uniform float uGridNegativeAlphaScale;
 			uniform float uFadeDist;
+			uniform int uSkipAxes;
 			out vec4 FragColor;
 			void main() {
 				vec2 fw = max(fwidth(vGridCoord), vec2(1e-5));
@@ -508,10 +510,12 @@ private:
 				float lineY = (1.0 - smoothstep(halfW - 0.5, halfW + 0.5, grid.y)) * (1.0 - smoothstep(0.18, 0.5, fw.y));
 				float lineAlpha = max(lineX, lineY);
 
-				// Pomijamy linie dokladnie na glownych osiach X, Y, Z
-				vec2 axisDistPx = abs(vGridCoord) / fw;
-				if (min(axisDistPx.x, axisDistPx.y) < halfW + 1.0) {
-					discard;
+				// Pomijamy linie dokladnie na glownych osiach X, Y, Z, gdy osie sa wlaczone
+				if (uSkipAxes != 0) {
+					vec2 axisDistPx = abs(vGridCoord) / fw;
+					if (min(axisDistPx.x, axisDistPx.y) < halfW + 1.0) {
+						discard;
+					}
 				}
 
 				if (lineAlpha <= 0.001) {
@@ -640,7 +644,7 @@ private:
 	}
 
 	void drawCoordinateSystem() {
-		if (!glReady) return;
+		if (!glReady || (!drawGrid && !drawCords)) return;
 		const sf::Vector2u winSize = RW.getSize();
 		if (winSize.x == 0 || winSize.y == 0) return;
 
@@ -655,7 +659,9 @@ private:
 		if (drawGrid) {
 			drawInfiniteGrid(cam, vp);
 		}
-		drawCoordinateAxes(cam, view, vp, viewport);
+		if (drawCords) {
+			drawCoordinateAxes(cam, view, vp, viewport);
+		}
 	}
 
 	void drawInfiniteGrid(const Camera& cam, const glm::mat4& vp) {
@@ -724,6 +730,7 @@ private:
 		glUniform1f(glGetUniformLocation(gridProgram, "uGridLineWidth"), GS::Get().GridLineWidth);
 		glUniform1f(glGetUniformLocation(gridProgram, "uGridNegativeAlphaScale"), GS::Get().GridNegativeAlphaScale);
 		glUniform1f(glGetUniformLocation(gridProgram, "uFadeDist"), fadeDist);
+		glUniform1i(glGetUniformLocation(gridProgram, "uSkipAxes"), drawCords ? 1 : 0);
 
 		glBindVertexArray(gridVAO);
 		glBindBuffer(GL_ARRAY_BUFFER, gridVBO);
